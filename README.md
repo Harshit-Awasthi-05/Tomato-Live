@@ -12,8 +12,8 @@
 
 Built for the Software Engineer (Backend) build round: order dispatch and live tracking for a city doing 50,000 orders a day.
 
-- Live API: _added after the first deploy_
-- API docs: `/docs` on the live link (OpenAPI, added with the endpoints)
+- Live API: https://tomato-live-m2ap.onrender.com
+- API docs: https://tomato-live-m2ap.onrender.com/docs
 - Repo: https://github.com/Harshit-Awasthi-05/Tomato-Live
 
 ```mermaid
@@ -212,7 +212,7 @@ Added with their tasks: `PAYMENT_WEBHOOK_SECRET` (the public test value is `whse
 
 [#test-logins](#test-logins)
 
-Not yet seeded. The seed script comes with the auth step, and demo-only passwords will be listed here.
+- Admin (demo): `admin@tomatolive.example` / `[REDACTED]`
 
 ## Assumptions
 
@@ -274,3 +274,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | Health check resilience fixes | `src/db/pg.ts`, `src/common/health.ts`, `tests/unit/health-docs.test.ts`, `README.md` | Added `keepAlive: true` and per-query 2s deadline + temporary client error listener in `checkPgHealth`, shared in-flight `/health` probe coalescing, and unit tests. |
 | 2026-12-21 | Antigravity | Task 1 / Step 8: Dockerfile, proxy, rate limit, eval cap | `Dockerfile`, `.dockerignore`, `src/app.ts`, `src/common/rate-limit.ts`, `src/modules/eval/eval.repo.ts`, `docs/openapi.yaml`, `tests/integration/auth.test.ts`, `README.md` | Added multi-stage non-root Node 22 Alpine Dockerfile (`exec node dist/server.js` after migrations), `trust proxy`, per-IP + hashed-email login rate limits, 200,000 eval cap, and local Docker verification. |
 | 2026-12-21 | Antigravity | Task 1 / Step 8 review fixes (`TRUST_PROXY`, atomic rate limit, Docker docs) | `src/config/env.ts`, `src/app.ts`, `src/common/rate-limit.ts`, `.env.example`, `tests/unit/env.test.ts`, `tests/unit/auth.test.ts`, `tests/integration/auth.test.ts`, `README.md` | Gated `trust proxy` behind `TRUST_PROXY` (default `false`), replaced `incr`+`expire` with atomic Lua fixed-window TTL, updated `docker run` Compose network example, and added `X-Forwarded-For` / TTL tests. |
+| 2026-12-21 | Antigravity | First deploy documentation | `README.md` | Added live Render URL, `/docs` link, and demo admin test login. |
