@@ -8,17 +8,21 @@ Order dispatch and live tracking backend for Tomato Live. See `SPEC.md` and `ARC
    ```bash
    npm install
    ```
-2. Copy `.env.example` to `.env` and fill in local values:
+2. Copy `.env.example` to `.env` and fill in local values (replace the `JWT_SECRET` placeholder with a real random secret of at least 32 characters in any real or deployed environment):
    ```bash
    cp .env.example .env
    ```
-3. Run checks:
+3. Start PostgreSQL and Redis:
+   ```bash
+   docker compose up -d
+   ```
+4. Run checks:
    ```bash
    npm run typecheck
    npm run lint
    npm test
    ```
-4. Build and start:
+5. Build and start:
    ```bash
    npm run build
    npm start
@@ -31,7 +35,7 @@ Order dispatch and live tracking backend for Tomato Live. See `SPEC.md` and `ARC
 | `PORT` | HTTP server port (default `3000`) |
 | `DATABASE_URL` | PostgreSQL connection string |
 | `REDIS_URL` | Redis connection string |
-| `JWT_SECRET` | Secret used to sign and verify JWTs |
+| `JWT_SECRET` | Secret used to sign and verify JWTs (min 32 chars; `.env.example` uses a placeholder) |
 | `EVAL_HOOKS_ENABLED` | Set to `true` to enable `POST /api/eval/actors` |
 
 ## Test logins
@@ -43,7 +47,7 @@ Not yet seeded (planned in Step 5 of `SETUP_PLAN.md`).
 | Feature | Status |
 |---|---|
 | Project setup, TypeScript strict, lint, Vitest | Done |
-| Env validation, Docker Compose, DB & Redis clients | Pending |
+| Env validation, Docker Compose, DB & Redis clients | Done |
 | Users, customers, restaurants, riders migration | Pending |
 | Shared error format | Pending |
 | Auth (register, login, JWT, roles, admin seed) | Pending |
@@ -56,3 +60,4 @@ Not yet seeded (planned in Step 5 of `SETUP_PLAN.md`).
 | Date | Tool | Task | What was generated | What was checked or changed by hand |
 |---|---|---|---|---|
 | 2026-12-21 | Antigravity | Task 1 / Step 1: Project scaffold | `package.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `.gitignore`, `.env.example`, `README.md`, `src/app.ts`, `src/server.ts`, `tests/unit/smoke.test.ts`, and initial folder structure | Verified `typecheck`, `lint`, `test`, `build`, and `start` pass against strict TypeScript and `AGENTS.md` rules. |
+| 2026-12-21 | Antigravity | Task 1 / Step 2: Env, Docker Compose, PG & Redis | `docker-compose.yml`, `src/config/env.ts`, `src/db/pg.ts`, `src/db/redis.ts`, `src/server.ts`, `tests/unit/env.test.ts`, `README.md` | Added 32-char `JWT_SECRET` minimum, PG pool `max: 10` & error handler, Redis fail-fast timeouts & error handler, graceful shutdown, and `PORT=0`/`PORT=abc` env tests. |

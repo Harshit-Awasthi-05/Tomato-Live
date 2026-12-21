@@ -1,18 +1,40 @@
-import { existsSync } from 'node:fs';
 import http from 'node:http';
+import { getEnv } from './config/env.js';
+import { closePg } from './db/pg.js';
+import { closeRedis } from './db/redis.js';
 import { createApp } from './app.js';
 
-// Load local .env when present without failing in hosted environments that inject env vars directly.
-if (existsSync('.env')) {
-  process.loadEnvFile('.env');
-}
-
-const port = Number(process.env.PORT ?? '3000');
+const env = getEnv();
 const server = http.createServer(createApp());
 
-server.listen(port, () => {
+server.listen(env.PORT, () => {
   const address = server.address();
   const listeningPort =
-    address !== null && typeof address === 'object' ? address.port : port;
+    address !== null && typeof address === 'object' ? address.port : env.PORT;
   console.log(`Tomato Live listening on port ${listeningPort}`);
+});
+
+let shuttingDown = false;
+
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  console.log(`Received ${signal}, shutting down...`);
+
+  await new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  });
+
+  await Promise.allSettled([closePg(), closeRedis()]);
+  process.exit(0);
+}
+
+process.on('SIGINT', () => {
+  void shutdown('SIGINT');
+});
+
+process.on('SIGTERM', () => {
+  void shutdown('SIGTERM');
 });
