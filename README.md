@@ -53,7 +53,7 @@ Not yet seeded (planned in Step 5 of `SETUP_PLAN.md`).
 | Project setup, TypeScript strict, lint, Vitest | Done |
 | Env validation, Docker Compose, DB & Redis clients | Done |
 | Users, customers, restaurants, riders migration | Done |
-| Shared error format | Pending |
+| Shared error format | Done |
 | Auth (register, login, JWT, roles, admin seed) | Pending |
 | Eval actors (`POST /api/eval/actors`) | Pending |
 | Health (`/health`) and OpenAPI docs (`/docs`) | Pending |
@@ -66,3 +66,4 @@ Not yet seeded (planned in Step 5 of `SETUP_PLAN.md`).
 | 2026-12-21 | Antigravity | Task 1 / Step 1: Project scaffold | `package.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `.gitignore`, `.env.example`, `README.md`, `src/app.ts`, `src/server.ts`, `tests/unit/smoke.test.ts`, and initial folder structure | Verified `typecheck`, `lint`, `test`, `build`, and `start` pass against strict TypeScript and `AGENTS.md` rules. |
 | 2026-12-21 | Antigravity | Task 1 / Step 2: Env, Docker Compose, PG & Redis | `docker-compose.yml`, `src/config/env.ts`, `src/db/pg.ts`, `src/db/redis.ts`, `src/server.ts`, `tests/unit/env.test.ts`, `README.md` | Added 32-char `JWT_SECRET` minimum, PG pool `max: 10` & error handler, Redis fail-fast timeouts & error handler, graceful shutdown, and `PORT=0`/`PORT=abc` env tests. |
 | 2026-12-21 | Antigravity | Task 1 / Step 3: Schema migration & runner | `migrations/001_users_and_actors.sql`, `src/db/migrate.ts`, `src/db/migrate-cli.ts`, `package.json`, `tests/unit/migrate.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `pg_advisory_xact_lock`, SHA-256 checksum immutability check, `DEFAULT gen_random_uuid()` on `users.id`, and real-Postgres integration tests on `tomato_live_test`. |
+| 2026-12-21 | Antigravity | Task 1 / Step 4: Shared error format | `src/common/errors.ts`, `src/app.ts`, `tests/unit/errors.test.ts`, `package.json`, `README.md` | Added Express 5 app, `100kb` JSON limit, `404`/`400`/`413`/`500` error envelope without stack traces or echoed values, `x-powered-by` disabled, and unit tests. |

@@ -1,0 +1,165 @@
+import http from 'node:http';
+import express from 'express';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { createApp } from '../../src/app.js';
+import {
+  AppError,
+  ERROR_CODES,
+  errorHandler,
+  notFoundHandler,
+} from '../../src/common/errors.js';
+
+async function startTestServer(app: express.Express): Promise<{
+  baseUrl: string;
+  close: () => Promise<void>;
+}> {
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  const address = server.address();
+  if (address === null || typeof address !== 'object') {
+    throw new Error('Expected server address object');
+  }
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      }),
+  };
+}
+
+describe('shared error handling', () => {
+  let baseUrl = '';
+  let closeApp: () => Promise<void>;
+
+  beforeAll(async () => {
+    const started = await startTestServer(createApp());
+    baseUrl = started.baseUrl;
+    closeApp = started.close;
+  });
+
+  afterAll(async () => {
+    await closeApp();
+  });
+
+  it('returns 404 in shared error format for unknown routes without stack traces', async () => {
+    const res = await fetch(`${baseUrl}/does-not-exist`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('x-powered-by')).toBeNull();
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toEqual({
+      error: {
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Route not found',
+        details: {},
+      },
+    });
+  });
+
+  it('returns 400 INVALID_JSON for malformed JSON bodies', async () => {
+    const res = await fetch(`${baseUrl}/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"broken": ',
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toEqual({
+      error: {
+        code: ERROR_CODES.INVALID_JSON,
+        message: 'Invalid JSON body',
+        details: {},
+      },
+    });
+  });
+
+  it('returns 413 PAYLOAD_TOO_LARGE for oversized JSON bodies', async () => {
+    const oversized = JSON.stringify({ data: 'x'.repeat(120 * 1024) });
+    const res = await fetch(`${baseUrl}/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: oversized,
+    });
+    expect(res.status).toBe(413);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toEqual({
+      error: {
+        code: ERROR_CODES.PAYLOAD_TOO_LARGE,
+        message: 'Request body too large',
+        details: {},
+      },
+    });
+  });
+
+  it('formats AppError, ZodError (without echoing values), and hides 500 secrets/stacks', async () => {
+    const testApp = express();
+    testApp.use(express.json({ limit: '100kb' }));
+
+    testApp.get('/app-error', () => {
+      throw new AppError(
+        409,
+        ERROR_CODES.ILLEGAL_TRANSITION,
+        'Cannot transition order',
+        { from: 'DELIVERED', to: 'CANCELLED' },
+      );
+    });
+
+    testApp.post('/zod-error', (req, res) => {
+      const schema = z.object({ password: z.string().min(8) });
+      schema.parse(req.body);
+      res.status(200).json({ ok: true });
+    });
+
+    testApp.get('/boom', async () => {
+      throw new Error('db failed with super-secret-password-123');
+    });
+
+    testApp.use(notFoundHandler);
+    testApp.use(errorHandler);
+
+    const started = await startTestServer(testApp);
+    try {
+      const appErrRes = await fetch(`${started.baseUrl}/app-error`);
+      expect(appErrRes.status).toBe(409);
+      expect(await appErrRes.json()).toEqual({
+        error: {
+          code: ERROR_CODES.ILLEGAL_TRANSITION,
+          message: 'Cannot transition order',
+          details: { from: 'DELIVERED', to: 'CANCELLED' },
+        },
+      });
+
+      const zodRes = await fetch(`${started.baseUrl}/zod-error`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'short' }),
+      });
+      expect(zodRes.status).toBe(400);
+      const zodText = await zodRes.text();
+      expect(zodText).not.toContain('short');
+      const zodJson = JSON.parse(zodText) as {
+        error: { code: string; details: { issues: Array<{ path: string; message: string }> } };
+      };
+      expect(zodJson.error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+      expect(zodJson.error.details.issues[0]?.path).toBe('password');
+
+      const boomRes = await fetch(`${started.baseUrl}/boom`);
+      expect(boomRes.status).toBe(500);
+      const boomText = await boomRes.text();
+      expect(boomText).not.toContain('super-secret-password-123');
+      expect(boomText).not.toContain('at ');
+      expect(JSON.parse(boomText)).toEqual({
+        error: {
+          code: ERROR_CODES.INTERNAL_ERROR,
+          message: 'Internal server error',
+          details: {},
+        },
+      });
+    } finally {
+      await started.close();
+    }
+  });
+});
