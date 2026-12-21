@@ -144,7 +144,7 @@ Only the first four tables exist so far. Orders, offers and webhook events arriv
 | `POST /api/payments/webhook` | signature only | `X-Signature: t=<unix>,v1=<hex HMAC-SHA256>` |
 | `POST /api/support/ask` | customer | Answers from tool results only |
 | `POST /api/eval/actors` | public, only when `EVAL_HOOKS_ENABLED=true` | Test hook, exact shape from the brief; eval users have no email or password |
-| `GET /health`, `GET /docs` | public | |
+| `GET /health`, `GET /docs` | public | `/health` checks PG and Redis (200/503); `/docs` serves OpenAPI |
 
 Every error uses one shape:
 
@@ -258,3 +258,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | Fix README layout and remove internal doc references | `README.md` | Removed references to internal spec/planning docs; added Configuration, Assumptions, and Required API contract sections to match the fixed layout. |
 | 2026-12-21 | Antigravity | Task 1 / Step 5: Auth, JWT, roles, and admin seed | `src/common/auth.ts`, `src/common/rate-limit.ts`, `src/modules/auth/*`, `src/db/seed-admin.ts`, `src/app.ts`, `vitest.config.ts`, `tests/unit/auth.test.ts`, `tests/integration/auth.test.ts`, `.env.example`, `package.json`, `README.md` | Added HS256-only JWT verification with Zod payload checks, Redis login failure rate limit, dummy bcrypt timing check, 72-byte password cap, case-insensitive email normalization, sequential integration tests, and env-only admin seed script. |
 | 2026-12-21 | Antigravity | Task 1 / Step 6: Eval actors hook | `src/modules/eval/*`, `src/app.ts`, `tests/integration/eval.test.ts`, `README.md` | Added `POST /api/eval/actors` gated by `EVAL_HOOKS_ENABLED`, radial 1 km jitter, `rider_capacity` 1–20, 20,000 total eval user cap, batch `unnest` transaction, and integration tests. |
+| 2026-12-21 | Antigravity | Task 1 / Step 7: Health and OpenAPI docs | `docs/openapi.yaml`, `src/common/health.ts`, `src/common/openapi.ts`, `src/app.ts`, `tests/unit/health-docs.test.ts`, `tests/integration/health.test.ts`, `package.json`, `README.md` | Removed `GET /` placeholder, added 2s-timeout parallel PG/Redis `/health` endpoint, OpenAPI 3.0.3 spec at `/docs` via `swagger-ui-express` + `yaml`, `$ref` & `swagger-parser` validation, and unit/integration tests. |

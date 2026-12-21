@@ -1,0 +1,414 @@
+openapi: 3.0.3
+info:
+  title: Tomato Live API
+  version: 0.1.0
+  description: Order dispatch and live tracking backend for Tomato Live.
+servers:
+  - url: /
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - details
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: Invalid request
+            details:
+              type: object
+              additionalProperties: true
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+        - role
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Alice
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          example: strong-password-123
+        role:
+          type: string
+          enum:
+            - customer
+            - restaurant
+            - rider
+            - admin
+          description: Public registration cannot create an admin (returns 403).
+          example: customer
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: Required for customer and restaurant; ignored for rider.
+          example: 12.9716
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          description: Required for customer and restaurant; ignored for rider.
+          example: 77.5946
+    RegisterResponse:
+      type: object
+      required:
+        - user
+        - token
+      properties:
+        user:
+          type: object
+          required:
+            - id
+            - name
+            - email
+            - role
+            - created_at
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            email:
+              type: string
+              format: email
+            role:
+              type: string
+              enum:
+                - customer
+                - restaurant
+                - rider
+            created_at:
+              type: string
+              format: date-time
+        token:
+          type: string
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        password:
+          type: string
+          minLength: 1
+          example: strong-password-123
+    LoginResponse:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+    EvalActorsRequest:
+      type: object
+      required:
+        - near
+      properties:
+        riders:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          default: 0
+          example: 2
+        restaurants:
+          type: integer
+          minimum: 0
+          maximum: 100
+          default: 0
+          example: 1
+        customers:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          default: 0
+          example: 2
+        near:
+          type: object
+          required:
+            - lat
+            - lng
+          properties:
+            lat:
+              type: number
+              minimum: -90
+              maximum: 90
+              example: 12.9716
+            lng:
+              type: number
+              minimum: -180
+              maximum: 180
+              example: 77.5946
+        rider_capacity:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 2
+          example: 2
+    EvalActorsResponse:
+      type: object
+      required:
+        - riders
+        - restaurants
+        - customers
+      properties:
+        riders:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - token
+              - capacity
+            properties:
+              id:
+                type: string
+                format: uuid
+              token:
+                type: string
+              capacity:
+                type: integer
+        restaurants:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - token
+            properties:
+              id:
+                type: string
+                format: uuid
+              token:
+                type: string
+        customers:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - token
+            properties:
+              id:
+                type: string
+                format: uuid
+              token:
+                type: string
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - checks
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - error
+        checks:
+          type: object
+          required:
+            - postgres
+            - redis
+          properties:
+            postgres:
+              type: string
+              enum:
+                - ok
+                - error
+            redis:
+              type: string
+              enum:
+                - ok
+                - error
+paths:
+  /api/auth/register:
+    post:
+      summary: Register a customer, restaurant, or rider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Alice
+              email: alice@example.com
+              password: strong-password-123
+              role: customer
+              lat: 12.9716
+              lng: 77.5946
+      responses:
+        '201':
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          description: Validation error or invalid JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Public registration cannot create an admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/auth/login:
+    post:
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: alice@example.com
+              password: strong-password-123
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Validation error or invalid JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many failed login attempts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/eval/actors:
+    post:
+      summary: Create test actors (only available when EVAL_HOOKS_ENABLED=true)
+      description: >-
+        Exists only when `EVAL_HOOKS_ENABLED=true`. Creates eval users with no
+        email or password and returns JWTs for each actor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvalActorsRequest'
+            example:
+              riders: 2
+              restaurants: 1
+              customers: 2
+              near:
+                lat: 12.9716
+                lng: 77.5946
+              rider_capacity: 2
+      responses:
+        '200':
+          description: Eval actors created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalActorsResponse'
+              example:
+                riders:
+                  - id: 11111111-1111-4111-8111-111111111111
+                    token: <jwt>
+                    capacity: 2
+                restaurants:
+                  - id: 22222222-2222-4222-8222-222222222222
+                    token: <jwt>
+                customers:
+                  - id: 33333333-3333-4333-8333-333333333333
+                    token: <jwt>
+        '400':
+          description: Invalid request body or counts above cap
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Endpoint disabled (EVAL_HOOKS_ENABLED is false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Eval actor ceiling (20,000) exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /health:
+    get:
+      summary: Check PostgreSQL and Redis connectivity
+      responses:
+        '200':
+          description: All dependencies healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                checks:
+                  postgres: ok
+                  redis: ok
+        '503':
+          description: One or more dependencies failed or timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: error
+                checks:
+                  postgres: ok
+                  redis: error
