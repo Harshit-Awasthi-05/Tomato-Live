@@ -1,88 +1,252 @@
 # Tomato Live
 
-Order dispatch and live tracking backend for Tomato Live.
+[#tomato-live](#tomato-live)
 
-## Setup
+**Food is ready. The nearest free rider gets it. The customer watches it arrive.** A backend that takes orders, dispatches them to riders through a queue with no double assignment, tracks riders live over SSE with an ETA, verifies payment webhooks, and answers support questions from real order data.
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy `.env.example` to `.env` and fill in local values (replace the `JWT_SECRET` placeholder with a real random secret of at least 32 characters in any real or deployed environment):
-   ```bash
-   cp .env.example .env
-   ```
-3. Start PostgreSQL and Redis:
-   ```bash
-   docker compose up -d
-   ```
-4. Run database migrations:
-   ```bash
-   npm run migrate
-   ```
-5. Run checks:
-   ```bash
-   npm run typecheck
-   npm run lint
-   npm test
-   ```
-6. Build and start:
-   ```bash
-   npm run build
-   npm start
-   ```
+![Node](https://img.shields.io/badge/node-22%2B-3c873a?logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/typescript-strict-3178c6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/postgresql-16-336791?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/redis-7-dc382d?logo=redis&logoColor=white)
+![Status](https://img.shields.io/badge/status-in%20progress-orange)
 
-## Configuration
+Built for the Software Engineer (Backend) build round: order dispatch and live tracking for a city doing 50,000 orders a day.
 
-| Variable | Purpose |
-|---|---|
-| `PORT` | HTTP server port (default `3000`) |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `REDIS_URL` | Redis connection string |
-| `JWT_SECRET` | Secret used to sign and verify JWTs (min 32 chars; `.env.example` uses a placeholder) |
-| `EVAL_HOOKS_ENABLED` | Set to `true` to enable `POST /api/eval/actors` |
+- Live API: _added after the first deploy_
+- API docs: `/docs` on the live link (OpenAPI, added with the endpoints)
+- Repo: https://github.com/Harshit-Awasthi-05/Tomato-Live
 
-## Assumptions
+```mermaid
+flowchart LR
+  Client[Customer / Restaurant / Rider / Admin] --> API
+  Pay[Mock payment provider] --> API
+  subgraph App[One Node.js service]
+    API[HTTP API]
+    W[Dispatch worker]
+    SSE[SSE gateway]
+    AI[Support module]
+  end
+  API --> PG[(PostgreSQL)]
+  API -->|locations, jobs, events| R[(Redis)]
+  R -->|jobs| W
+  W --> PG
+  W --> R
+  R -->|pub/sub| SSE
+  SSE --> Client
+  API --> AI
+  AI --> PG
+  AI --> LLM[LLM API]
+```
 
-- Money values are stored as integers.
-- Dispatch uses a 5 km search radius around the restaurant.
-- `JWT_SECRET` requires at least 32 characters.
-
-## Test logins
-
-Not yet seeded.
+PostgreSQL is the source of truth for orders, rider load and offers. Redis holds rider positions, the BullMQ queue and pub/sub for live events. Queue jobs and events are only triggers: every decision is re-checked in PostgreSQL.
 
 ## Feature status
 
-| Feature | Status |
+[#feature-status](#feature-status)
+
+| Item | What | Status |
+|---|---|---|
+| Setup | TypeScript strict, lint, Vitest, env validation, Docker Compose, `pg` and Redis clients | Done |
+| Migrations | `users`, `customers`, `restaurants`, `riders` with a checksummed, re-runnable runner | Done |
+| M1 | Auth and roles (JWT), validation, one error format | In progress (error format done, auth pending) |
+| M2 | Order state machine, idempotent order creation | Not started |
+| M3 | Rider locations in Redis GEO, 60 s offline detection | Not started |
+| M4 | Dispatch: offers, 30 s accept window, no double assignment | Not started |
+| M5 | Live tracking over SSE with ETA | Not started |
+| M6 | Payment webhook, signature check, idempotent | Not started |
+| M7 | AI support with tool calls, delay classification for ops | Not started |
+| G1 | Integration tests for dispatch races | Not started |
+| G2 | Simulator: 200 orders, 100 moving riders | Not started |
+| Bonus | Batching, surge-aware assignment | Not planned. Rate limiting only on login and support |
+
+This table is updated after every task.
+
+## How an order flows
+
+[#how-an-order-flows](#how-an-order-flows)
+
+```mermaid
+flowchart LR
+  placed["PLACED<br/>customer, Idempotency-Key"] --> paid["Payment webhook<br/>signed, once per event"]
+  paid --> accepted["ACCEPTED<br/>restaurant"]
+  accepted --> ready["READY<br/>restaurant"]
+  ready --> offer["Offer to nearest free rider<br/>30 s to accept"]
+  offer --> picked["PICKED_UP<br/>rider"]
+  picked --> delivered["DELIVERED<br/>rider, capacity released"]
+```
+
+1. **Place.** A customer posts an order with an `Idempotency-Key`. The same key and body return the same order. The same key with a different body returns 409.
+2. **Pay.** A mock provider sends a signed webhook. The signature is checked on the raw body, each event id is processed once, and a wrong amount is rejected. Payment does not accept the order. It lets the restaurant accept it.
+3. **Accept and ready.** The owning restaurant moves the order forward. Every change locks the order row first, so two requests cannot both win. Any illegal move returns 409.
+4. **Dispatch.** When the order is READY, a queue job (never the HTTP request) finds riders near the restaurant, nearest first, drops riders silent for 60 s, and creates one offer that expires in 30 s.
+5. **Accept the offer.** In one transaction the order is locked, then the rider. The offer, the rider's load and the order are each updated with a condition, and any miss rolls everything back with a 409.
+6. **Track.** The customer opens an SSE stream and gets a snapshot, then status, location and ETA events.
+7. **Deliver.** DELIVERED or CANCELLED releases the rider's capacity in the same transaction as the status change.
+
+## Architecture
+
+[#architecture](#architecture)
+
+- One Node.js + TypeScript service runs the API, the dispatch worker and the SSE gateway.
+- Routes handle HTTP and validation. Services hold business rules. Repos hold SQL. Routes never query the database.
+- Plain parameterised SQL with `pg`, so locking stays visible and easy to explain.
+- Every job is safe to run twice. A 3 s sweeper expires overdue offers and re-queues READY orders with no rider, which covers lost jobs and restarts.
+
+### Why there is no double assignment
+
+- Accept and timeout lock the same order row, so they run one after the other.
+- Their time conditions are opposites, so an offer cannot be both accepted and expired. `clock_timestamp()` is used because `now()` would return the transaction start time.
+- A late accept gets 409 `OFFER_EXPIRED`, even if the timeout job has not run yet.
+- Unique indexes (one pending offer and one accepted offer per order) and a `CHECK (active_load BETWEEN 0 AND capacity)` are a second line of defence.
+- Lock order is always order, then rider, so deadlocks cannot form. No Redis or network call happens while a row lock is held.
+
+### Data model
+
+| Table | Holds |
 |---|---|
-| Project setup, TypeScript strict, lint, Vitest | Done |
-| Env validation, Docker Compose, DB & Redis clients | Done |
-| Users, customers, restaurants, riders migration | Done |
-| Shared error format | Done |
-| Auth (register, login, JWT, roles, admin seed) | Pending |
-| Eval actors (`POST /api/eval/actors`) | Pending |
-| Health (`/health`) and OpenAPI docs (`/docs`) | Pending |
-| Orders, dispatch, locations, tracking, payments, AI support | Out of scope for Task 1 |
+| `users` | id, role (customer, restaurant, rider, admin), name, email, password hash |
+| `customers`, `restaurants` | user id, lat, lng |
+| `riders` | user id, `capacity`, `active_load` |
+| `orders` | status, payment status, total, items, drop point, idempotency key, version, timestamps |
+| `offers` | order, rider, status (PENDING, ACCEPTED, EXPIRED, CANCELLED), `expires_at` |
+| `webhook_events` | processed event ids |
+
+Only the first four tables exist so far. Orders, offers and webhook events arrive with their tasks.
+
+### Trade-offs
+
+| Chosen | Rejected | Why |
+|---|---|---|
+| One service | Microservices | Faster to build and deploy |
+| PostgreSQL row locks | Redis distributed locks | The lock and the data stay in one transaction |
+| Redis GEO | PostGIS writes per ping | Cheap, frequent updates |
+| One offer at a time | Broadcast to many riders | Simple and fair, but slower when riders ignore offers |
+| 3 s sweeper | Outbox table | Less code, a few seconds of delay after a crash |
+| SSE | WebSocket | Tracking only flows one way |
+| Plain SQL | ORM | Locking is easy to read and explain |
+| Rules for delay reasons | Model classification | Repeatable and testable |
 
 ## Required API contract
 
-| Endpoint | Method | Status |
+[#required-api-contract](#required-api-contract)
+
+| Endpoint | Who | Notes |
 |---|---|---|
-| `/api/orders` | `POST` | Pending |
-| `/api/orders/:id/status` | `POST` | Pending |
-| `/api/riders/:id/location` | `POST` | Pending |
-| `/api/riders/:id/offers/:offerId/accept` | `POST` | Pending |
-| `/api/orders/:id` | `GET` | Pending |
-| `/api/orders/:id/track` | `GET` | Pending |
-| `/docs` | `GET` | Pending |
+| `POST /api/orders` | customer | `Idempotency-Key` header required |
+| `GET /api/orders/:id` | owner, assigned rider, admin | Includes `id`, `status`, `total` |
+| `POST /api/orders/:id/status` | by transition | Body `{status}` |
+| `GET /api/orders/:id/track` | owning customer, admin | SSE stream |
+| `POST /api/riders/:id/location` | that rider | Body `{lat, lng}`, returns 204 |
+| `GET /api/riders/:id/offers` | that rider | `{"offers": [{"offer_id", "order_id"}]}` |
+| `POST /api/riders/:id/offers/:offerId/accept` | that rider | 409 on expired, full or taken |
+| `POST /api/payments/webhook` | signature only | `X-Signature: t=<unix>,v1=<hex HMAC-SHA256>` |
+| `POST /api/support/ask` | customer | Answers from tool results only |
+| `POST /api/eval/actors` | public, only when `EVAL_HOOKS_ENABLED=true` | Test hook, exact shape from the brief |
+| `GET /health`, `GET /docs` | public | |
+
+Every error uses one shape:
+
+```json
+{"error": {"code": "ILLEGAL_TRANSITION", "message": "...", "details": {}}}
+```
+
+## Run it locally
+
+[#run-it-locally](#run-it-locally)
+
+Tools: Node 22 or later, Docker, git.
+
+```bash
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env
+docker compose up -d          # PostgreSQL 16 and Redis 7 (noeviction)
+npm install
+npm run migrate
+npm run dev
+```
+
+Checks:
+
+```bash
+npm run typecheck
+npm run lint
+npm test                      # integration tests need the Docker database running
+npm run build
+```
+
+Integration tests use a separate `tomato_live_test` database and refuse to run against any other name.
+
+For a production-style run: `npm run build`, `npm run migrate:prod`, then `npm start`.
+
+## Configuration
+
+[#configuration](#configuration)
+
+All variables are validated with Zod at startup. The server will not start with a missing or invalid value. Never commit `.env`.
+
+| Variable | Purpose |
+|---|---|
+| `PORT` | HTTP port, `0` picks a free one and the real port is logged |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_URL` | Redis connection string |
+| `JWT_SECRET` | Token signing, at least 32 characters. Replace the placeholder in `.env.example` |
+| `EVAL_HOOKS_ENABLED` | `true` exposes `POST /api/eval/actors` |
+
+Added with their tasks: `PAYMENT_WEBHOOK_SECRET` (the public test value is `whsec_aiopen_r2_test`), `LLM_API_KEY`, `LLM_MODEL`.
+
+## Test logins
+
+[#test-logins](#test-logins)
+
+Not yet seeded. The seed script comes with the auth step, and demo-only passwords will be listed here.
+
+## Assumptions
+
+[#assumptions](#assumptions)
+
+The brief does not define these, so they are project decisions:
+
+- Order body `{restaurant_id, items:[{name,qty,price}], drop?:{lat,lng}}`, status body `{status}`, location body `{lat, lng}`.
+- `total` is calculated on the server from the items, as an integer.
+- Cancellation: a customer only while PLACED, a restaurant while PLACED or ACCEPTED, an admin in any state except DELIVERED and CANCELLED. A paid order that is cancelled becomes `REFUND_REQUIRED`.
+- Dispatch radius is 5 km. A rider not seen for 60 s is offline.
+- A repeated webhook returns 200 and changes nothing. A replayed order request returns the original order with 201.
+- ETA is straight-line distance × 1.3 at 20 km/h, with 15 minutes of preparation time.
+- AI support tool names are `get_order_status`, `get_rider_location` and `get_delay_reason`.
+- Auth request fields: register `{name,email,password,role,lat,lng}`, login `{email,password}`. Public registration cannot create an admin.
+
+## Limitations
+
+[#limitations](#limitations)
+
+- With two orders on one rider, the ETA ignores the other drop.
+- One offer at a time means an ignored offer costs up to 30 s.
+- Straight-line ETA does not follow roads.
+- Free-tier hosting can sleep or pause, so the live link is monitored.
+
+## Repo layout
+
+[#repo-layout](#repo-layout)
+
+| Folder | Holds |
+|---|---|
+| `src/config/` | Environment validation |
+| `src/db/` | `pg` pool, transaction helper, Redis client, migration runner |
+| `src/common/` | Shared errors, auth, validation |
+| `src/modules/` | Feature modules, each with routes, service and repo |
+| `migrations/` | Forward-only SQL, tracked with checksums |
+| `tests/unit/`, `tests/integration/` | Unit tests and tests against real PostgreSQL and Redis |
+| `docs/openapi.yaml` | API docs served at `/docs` |
 
 ## AI usage log
 
-| Date | Tool | Task | What was generated | What was checked or changed by hand |
+[#ai-usage-log](#ai-usage-log)
+
+AI tools were used for scaffolding, code and review. Every entry records what was generated and what was checked or changed by hand.
+
+| Date | Tool | Task | Generated | Checked or changed by hand |
 |---|---|---|---|---|
 | 2026-12-21 | Antigravity | Task 1 / Step 1: Project scaffold | `package.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `.gitignore`, `.env.example`, `README.md`, `src/app.ts`, `src/server.ts`, `tests/unit/smoke.test.ts`, and initial folder structure | Verified `typecheck`, `lint`, `test`, `build`, and `start` pass against strict TypeScript and `AGENTS.md` rules. |
 | 2026-12-21 | Antigravity | Task 1 / Step 2: Env, Docker Compose, PG & Redis | `docker-compose.yml`, `src/config/env.ts`, `src/db/pg.ts`, `src/db/redis.ts`, `src/server.ts`, `tests/unit/env.test.ts`, `README.md` | Added 32-char `JWT_SECRET` minimum, PG pool `max: 10` & error handler, Redis fail-fast timeouts & error handler, graceful shutdown, and `PORT=0`/`PORT=abc` env tests. |
 | 2026-12-21 | Antigravity | Task 1 / Step 3: Schema migration & runner | `migrations/001_users_and_actors.sql`, `src/db/migrate.ts`, `src/db/migrate-cli.ts`, `package.json`, `tests/unit/migrate.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `pg_advisory_xact_lock`, SHA-256 checksum immutability check, `DEFAULT gen_random_uuid()` on `users.id`, and real-Postgres integration tests on `tomato_live_test`. |
-| 2026-12-21 | Antigravity | Task 1 / Step 4: Shared error format | `src/common/errors.ts`, `src/app.ts`, `tests/unit/errors.test.ts`, `package.json`, `README.md` | Added Express 5 app, `100kb` JSON limit, `404`/`400`/`413`/`500` error envelope without stack traces or echoed values, `x-powered-by` disabled, and unit tests. |
-| 2026-12-21 | Antigravity | Fix README layout and remove internal doc references | `README.md` | Removed references to internal spec/planning docs; added `Configuration`, `Assumptions`, and `Required API contract` sections to match the fixed layout. |
+| 2026-12-21 | Antigravity | Task 1 / Step 4: Shared error format | `src/common/errors.ts`, `src/app.ts`, `tests/unit/errors.test.ts`, `package.json`, `README.md` | Added Express 5 app, 100kb JSON limit, 404/400/413/500 error envelope without stack traces or echoed values, x-powered-by disabled, and unit tests. |
+| 2026-12-21 | Antigravity | Fix README layout and remove internal doc references | `README.md` | Removed references to internal spec/planning docs; added Configuration, Assumptions, and Required API contract sections to match the fixed layout. |
