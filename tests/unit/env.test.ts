@@ -8,10 +8,11 @@ const validBase = {
 };
 
 describe('parseEnv', () => {
-  it('applies defaults for PORT and EVAL_HOOKS_ENABLED', () => {
+  it('applies defaults for PORT, EVAL_HOOKS_ENABLED, and TRUST_PROXY', () => {
     const parsed = parseEnv(validBase);
     expect(parsed.PORT).toBe(3000);
     expect(parsed.EVAL_HOOKS_ENABLED).toBe(false);
+    expect(parsed.TRUST_PROXY).toBe(false);
   });
 
   it('accepts PORT=0 for ephemeral port assignment', () => {

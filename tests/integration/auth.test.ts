@@ -263,6 +263,11 @@ describe('auth routes & seed (integration)', () => {
 
     const keys = await testRedis.keys('rl:login:*');
     expect(keys.some((k) => k.includes('victim@example.com'))).toBe(false);
+    for (const key of keys) {
+      const ttl = await testRedis.ttl(key);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(900);
+    }
   });
 
   it('rate-limits login per IP after 30 failed attempts across different emails', async () => {
@@ -283,6 +288,36 @@ describe('auth routes & seed (integration)', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         email: 'fresh-user@example.com',
+        password: 'wrong-password',
+      }),
+    });
+    expect(limited.status).toBe(429);
+  });
+
+  it('ignores X-Forwarded-For in login rate limiter when trustProxy is false', async () => {
+    for (let i = 0; i < 30; i++) {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': `198.51.100.${i + 1}`,
+        },
+        body: JSON.stringify({
+          email: `xff-${i}@example.com`,
+          password: 'wrong-password',
+        }),
+      });
+      expect(res.status).toBe(401);
+    }
+
+    const limited = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-forwarded-for': '203.0.113.250',
+      },
+      body: JSON.stringify({
+        email: 'xff-final@example.com',
         password: 'wrong-password',
       }),
     });

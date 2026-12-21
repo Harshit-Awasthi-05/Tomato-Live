@@ -8,6 +8,7 @@ import {
   signAccessToken,
   verifyAccessToken,
 } from '../../src/common/auth.js';
+import { createApp } from '../../src/app.js';
 import { errorHandler, notFoundHandler } from '../../src/common/errors.js';
 import { getEnv } from '../../src/config/env.js';
 
@@ -130,5 +131,13 @@ describe('JWT & auth middleware (unit)', () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it('ignores X-Forwarded-For unless trustProxy is enabled', () => {
+    const directApp = createApp();
+    expect(directApp.get('trust proxy')).toBe(false);
+
+    const proxiedApp = createApp({ trustProxy: true });
+    expect(proxiedApp.get('trust proxy')).toBe(1);
   });
 });

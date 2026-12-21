@@ -12,6 +12,10 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -32,7 +36,7 @@ let localEnvLoaded = false;
 
 export function getEnv(): Env {
   if (!localEnvLoaded) {
-    // Load local .env when present without failing in hosted environments that inject env vars directly.
+    
     if (existsSync('.env')) {
       process.loadEnvFile('.env');
     }

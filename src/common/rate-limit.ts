@@ -43,6 +43,16 @@ export async function checkLoginRateLimit(
   }
 }
 
+const INCR_WITH_FIXED_TTL_LUA = `
+for i = 1, #KEYS do
+  local c = redis.call('INCR', KEYS[i])
+  if c == 1 or redis.call('TTL', KEYS[i]) == -1 then
+    redis.call('EXPIRE', KEYS[i], tonumber(ARGV[1]))
+  end
+end
+return 1
+`;
+
 export async function recordLoginFailure(
   ip: string,
   email: string,
@@ -51,15 +61,14 @@ export async function recordLoginFailure(
   const pairKey = loginPairKey(ip, email);
   const ipKey = loginIpKey(ip);
 
-  const pairCount = await redisClient.incr(pairKey);
-  if (pairCount === 1) {
-    await redisClient.expire(pairKey, LOGIN_WINDOW_SECONDS);
-  }
-
-  const ipCount = await redisClient.incr(ipKey);
-  if (ipCount === 1) {
-    await redisClient.expire(ipKey, LOGIN_WINDOW_SECONDS);
-  }
+  // Atomically increment both counters and set a fixed-window TTL on creation.
+  await redisClient.eval(
+    INCR_WITH_FIXED_TTL_LUA,
+    2,
+    pairKey,
+    ipKey,
+    LOGIN_WINDOW_SECONDS,
+  );
 }
 
 export async function clearLoginFailures(

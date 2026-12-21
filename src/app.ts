@@ -10,16 +10,20 @@ export interface AppDeps {
   auth?: AuthRouterDeps;
   eval?: EvalRouterDeps;
   evalHooksEnabled?: boolean;
+  trustProxy?: boolean;
   health?: HealthDeps;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
   const app = express();
   app.disable('x-powered-by');
-  // Trust the first proxy hop (e.g. Render) so req.ip reflects the client IP.
-  app.set('trust proxy', 1);
+  // Trust the first proxy hop only when deployed behind a reverse proxy (e.g. Render).
+  const trustProxy = deps.trustProxy ?? process.env.TRUST_PROXY === 'true';
+  if (trustProxy) {
+    app.set('trust proxy', 1);
+  }
 
-  // Mount /api/payments/webhook before express.json() so it receives raw bytes for HMAC verification.
+  
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/health', createHealthRouter(deps.health));

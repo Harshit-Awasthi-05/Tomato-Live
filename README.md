@@ -179,11 +179,14 @@ Integration tests use a separate `tomato_live_test` database and refuse to run a
 
 For a production-style run: `npm run build`, `npm run migrate:prod`, then `npm start`.
 
-Or run with Docker (runs migrations before starting the server):
+Or run with Docker against the Compose services (override `localhost` in `.env` with the Compose service names on the Compose network):
 
 ```bash
 docker build -t tomato-live .
-docker run --rm --env-file .env -p 3000:3000 tomato-live
+docker run --rm --network <compose-network> --env-file .env \
+  -e DATABASE_URL=postgres://postgres:postgres@postgres:5432/tomato_live \
+  -e REDIS_URL=redis://redis:6379 \
+  -p 3000:3000 tomato-live
 ```
 
 ## Configuration
@@ -199,6 +202,7 @@ All variables are validated with Zod at startup. The server will not start with 
 | `REDIS_URL` | Redis connection string |
 | `JWT_SECRET` | Token signing, at least 32 characters. Replace the placeholder in `.env.example` |
 | `EVAL_HOOKS_ENABLED` | `true` exposes `POST /api/eval/actors` |
+| `TRUST_PROXY` | Set to `true` behind a reverse proxy (e.g. Render); defaults to `false` |
 | `ADMIN_EMAIL` | Admin email used only by `npm run seed:admin` |
 | `ADMIN_PASSWORD` | Admin password used only by `npm run seed:admin` |
 
@@ -226,7 +230,7 @@ The brief does not define these, so they are project decisions:
 - Auth request fields: register `{name,email,password,role,lat,lng}`, login `{email,password}`. Public registration cannot create an admin.
 - Passwords must be 8 characters to 72 bytes (`bcrypt` limit). For `rider` registration, `lat` and `lng` are optional and ignored (`riders` stores capacity/load only).
 - `POST /api/eval/actors` caps each call at 1,000 riders, 100 restaurants, 1,000 customers (`rider_capacity` 1–20, default 2), and 200,000 total eval users; restaurants/customers are placed radially within 1 km of `near`, and eval users have no email or password.
-- `trust proxy` is set to `1` for reverse-proxy deployments (such as Render), and login rate limiting caps failures at 10 per IP+email (hashed in Redis) and 30 per IP per 15 minutes.
+- `TRUST_PROXY` defaults to `false` for direct connections and should be set to `true` behind a reverse proxy (such as Render) so `trust proxy = 1` is enabled; login rate limiting caps failures at 10 per IP+email (hashed in Redis) and 30 per IP per 15 minutes.
 
 ## Limitations
 
