@@ -48,7 +48,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 |---|---|---|
 | Setup | TypeScript strict, lint, Vitest, env validation, Docker Compose, `pg` and Redis clients | Done |
 | Migrations | `users`, `customers`, `restaurants`, `riders` with a checksummed, re-runnable runner | Done |
-| M1 | Auth and roles (JWT), validation, one error format | In progress (error format done, auth pending) |
+| M1 | Auth and roles (JWT), validation, one error format | Done |
 | M2 | Order state machine, idempotent order creation | Not started |
 | M3 | Rider locations in Redis GEO, 60 s offline detection | Not started |
 | M4 | Dispatch: offers, 30 s accept window, no double assignment | Not started |
@@ -190,6 +190,8 @@ All variables are validated with Zod at startup. The server will not start with 
 | `REDIS_URL` | Redis connection string |
 | `JWT_SECRET` | Token signing, at least 32 characters. Replace the placeholder in `.env.example` |
 | `EVAL_HOOKS_ENABLED` | `true` exposes `POST /api/eval/actors` |
+| `ADMIN_EMAIL` | Admin email used only by `npm run seed:admin` |
+| `ADMIN_PASSWORD` | Admin password used only by `npm run seed:admin` |
 
 Added with their tasks: `PAYMENT_WEBHOOK_SECRET` (the public test value is `whsec_aiopen_r2_test`), `LLM_API_KEY`, `LLM_MODEL`.
 
@@ -213,6 +215,7 @@ The brief does not define these, so they are project decisions:
 - ETA is straight-line distance × 1.3 at 20 km/h, with 15 minutes of preparation time.
 - AI support tool names are `get_order_status`, `get_rider_location` and `get_delay_reason`.
 - Auth request fields: register `{name,email,password,role,lat,lng}`, login `{email,password}`. Public registration cannot create an admin.
+- Passwords must be 8 characters to 72 bytes (`bcrypt` limit). For `rider` registration, `lat` and `lng` are optional and ignored (`riders` stores capacity/load only).
 
 ## Limitations
 
@@ -250,3 +253,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | Task 1 / Step 3: Schema migration & runner | `migrations/001_users_and_actors.sql`, `src/db/migrate.ts`, `src/db/migrate-cli.ts`, `package.json`, `tests/unit/migrate.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `pg_advisory_xact_lock`, SHA-256 checksum immutability check, `DEFAULT gen_random_uuid()` on `users.id`, and real-Postgres integration tests on `tomato_live_test`. |
 | 2026-12-21 | Antigravity | Task 1 / Step 4: Shared error format | `src/common/errors.ts`, `src/app.ts`, `tests/unit/errors.test.ts`, `package.json`, `README.md` | Added Express 5 app, 100kb JSON limit, 404/400/413/500 error envelope without stack traces or echoed values, x-powered-by disabled, and unit tests. |
 | 2026-12-21 | Antigravity | Fix README layout and remove internal doc references | `README.md` | Removed references to internal spec/planning docs; added Configuration, Assumptions, and Required API contract sections to match the fixed layout. |
+| 2026-12-21 | Antigravity | Task 1 / Step 5: Auth, JWT, roles, and admin seed | `src/common/auth.ts`, `src/common/rate-limit.ts`, `src/modules/auth/*`, `src/db/seed-admin.ts`, `src/app.ts`, `vitest.config.ts`, `tests/unit/auth.test.ts`, `tests/integration/auth.test.ts`, `.env.example`, `package.json`, `README.md` | Added HS256-only JWT verification with Zod payload checks, Redis login failure rate limit, dummy bcrypt timing check, 72-byte password cap, case-insensitive email normalization, sequential integration tests, and env-only admin seed script. |

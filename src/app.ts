@@ -1,7 +1,12 @@
 import express, { type Express } from 'express';
 import { errorHandler, notFoundHandler } from './common/errors.js';
+import { createAuthRouter, type AuthRouterDeps } from './modules/auth/auth.routes.js';
 
-export function createApp(): Express {
+export interface AppDeps {
+  auth?: AuthRouterDeps;
+}
+
+export function createApp(deps: AppDeps = {}): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -11,6 +16,8 @@ export function createApp(): Express {
   app.get('/', (_req, res) => {
     res.status(200).json({ status: 'ok' });
   });
+
+  app.use('/api/auth', createAuthRouter(deps.auth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
