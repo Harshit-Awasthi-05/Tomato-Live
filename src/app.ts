@@ -1,9 +1,12 @@
 import express, { type Express } from 'express';
 import { errorHandler, notFoundHandler } from './common/errors.js';
 import { createAuthRouter, type AuthRouterDeps } from './modules/auth/auth.routes.js';
+import { createEvalRouter, type EvalRouterDeps } from './modules/eval/eval.routes.js';
 
 export interface AppDeps {
   auth?: AuthRouterDeps;
+  eval?: EvalRouterDeps;
+  evalHooksEnabled?: boolean;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -18,6 +21,12 @@ export function createApp(deps: AppDeps = {}): Express {
   });
 
   app.use('/api/auth', createAuthRouter(deps.auth));
+
+  const evalEnabled =
+    deps.evalHooksEnabled ?? process.env.EVAL_HOOKS_ENABLED === 'true';
+  if (evalEnabled) {
+    app.use('/api/eval', createEvalRouter(deps.eval));
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
