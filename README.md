@@ -132,6 +132,8 @@ Only the first four tables exist so far. Orders, offers and webhook events arriv
 
 | Endpoint | Who | Notes |
 |---|---|---|
+| `POST /api/auth/register` | public, not admin | Returns 201 `{user, token}` |
+| `POST /api/auth/login` | public | Returns 200 `{token}`, rate limited |
 | `POST /api/orders` | customer | `Idempotency-Key` header required |
 | `GET /api/orders/:id` | owner, assigned rider, admin | Includes `id`, `status`, `total` |
 | `POST /api/orders/:id/status` | by transition | Body `{status}` |
