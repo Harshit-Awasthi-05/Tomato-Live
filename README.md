@@ -146,7 +146,7 @@ Only the first four tables exist so far. Orders, offers and webhook events arriv
 | `POST /api/eval/actors` | public, only when `EVAL_HOOKS_ENABLED=true` | Test hook, exact shape from the brief; eval users have no email or password |
 | `GET /health`, `GET /docs` | public | `/health` checks PG and Redis (200/503); `/docs` serves OpenAPI |
 
-Every error uses one shape:
+Every API error uses one shape (except `GET /health`, which returns HTTP `503` with `{status, checks}` on dependency failure):
 
 ```json
 {"error": {"code": "ILLEGAL_TRANSITION", "message": "...", "details": {}}}

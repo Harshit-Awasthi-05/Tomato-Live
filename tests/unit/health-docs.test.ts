@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import type { PoolClient } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
@@ -226,11 +227,12 @@ describe('health & docs (unit)', () => {
   });
 
   it('checkPgHealth destroys a stalled client on deadline so pool slots are freed', async () => {
+    const emitter = new EventEmitter();
     const release = vi.fn();
-    const fakeClient = {
+    const fakeClient = Object.assign(emitter, {
       query: vi.fn(() => new Promise<never>(() => {})),
       release,
-    } as unknown as PoolClient;
+    }) as unknown as PoolClient;
     const fakePool = {
       connect: vi.fn(async () => fakeClient),
     };
@@ -238,6 +240,26 @@ describe('health & docs (unit)', () => {
     await expect(checkPgHealth(30, fakePool)).rejects.toThrow(
       /PostgreSQL health check timed out/,
     );
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+  });
+
+  it('checkPgHealth handles client error events while checked out without crashing', async () => {
+    const emitter = new EventEmitter();
+    const release = vi.fn();
+    const fakeClient = Object.assign(emitter, {
+      query: vi.fn(() => new Promise<never>(() => {})),
+      release,
+    }) as unknown as PoolClient;
+    const fakePool = {
+      connect: vi.fn(async () => fakeClient),
+    };
+
+    const promise = checkPgHealth(2000, fakePool);
+    await new Promise((r) => setTimeout(r, 10));
+    emitter.emit('error', new Error('ECONNRESET'));
+
+    await expect(promise).rejects.toThrow(/ECONNRESET/);
     expect(release).toHaveBeenCalledTimes(1);
     expect(release.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   });

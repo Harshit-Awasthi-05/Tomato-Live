@@ -41,18 +41,29 @@ export async function checkPgHealth(
   const client = await targetPool.connect();
   let released = false;
   let timer: NodeJS.Timeout | undefined;
+  let onClientError: ((err: Error) => void) | undefined;
+
+  const releaseOnce = (err?: Error) => {
+    if (!released) {
+      released = true;
+      client.release(err);
+    }
+  };
 
   try {
     await Promise.race([
       client.query('SELECT 1'),
       new Promise<never>((_resolve, reject) => {
+        // pg-pool removes its idle error listener on connect(), so guard against socket resets while checked out.
+        onClientError = (err: Error) => {
+          releaseOnce(err);
+          reject(err);
+        };
+        client.on('error', onClientError);
+
         timer = setTimeout(() => {
           const err = new Error('PostgreSQL health check timed out');
-          if (!released) {
-            released = true;
-            // Destroy a stalled connection so repeated /health timeouts cannot exhaust pool slots.
-            client.release(err);
-          }
+          releaseOnce(err);
           reject(err);
         }, timeoutMs);
       }),
@@ -61,10 +72,10 @@ export async function checkPgHealth(
     if (timer !== undefined) {
       clearTimeout(timer);
     }
-    if (!released) {
-      released = true;
-      client.release();
+    if (onClientError !== undefined) {
+      client.removeListener('error', onClientError);
     }
+    releaseOnce();
   }
 }
 
