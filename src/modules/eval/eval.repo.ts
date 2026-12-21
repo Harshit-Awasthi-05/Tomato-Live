@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import { AppError, ERROR_CODES } from '../../common/errors.js';
 import { pool as defaultPool } from '../../db/pg.js';
 
-const MAX_TOTAL_EVAL_USERS = 20_000;
+const MAX_TOTAL_EVAL_USERS = 200_000;
 
 export interface EvalUserInsert {
   id: string;

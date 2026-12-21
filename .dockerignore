@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.git/
+.env
+.env.*
+!.env.example
+*.log
+tests/
+SPEC.md
+ARCHITECTURE.md
+AGENTS.md
+SETUP_PLAN.md
+TASK_*.md

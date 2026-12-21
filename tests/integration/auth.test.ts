@@ -260,6 +260,33 @@ describe('auth routes & seed (integration)', () => {
       }),
     });
     expect(limited.status).toBe(429);
+
+    const keys = await testRedis.keys('rl:login:*');
+    expect(keys.some((k) => k.includes('victim@example.com'))).toBe(false);
+  });
+
+  it('rate-limits login per IP after 30 failed attempts across different emails', async () => {
+    for (let i = 0; i < 30; i++) {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: `user-${i}@example.com`,
+          password: 'wrong-password',
+        }),
+      });
+      expect(res.status).toBe(401);
+    }
+
+    const limited = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'fresh-user@example.com',
+        password: 'wrong-password',
+      }),
+    });
+    expect(limited.status).toBe(429);
   });
 
   it('seeds admin idempotently, fails if email belongs to non-admin, and allows login', async () => {

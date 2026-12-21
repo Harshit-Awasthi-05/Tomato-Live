@@ -381,7 +381,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '429':
-          description: Eval actor ceiling (20,000) exceeded
+          description: Eval actor ceiling (200,000) exceeded
           content:
             application/json:
               schema:

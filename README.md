@@ -179,6 +179,13 @@ Integration tests use a separate `tomato_live_test` database and refuse to run a
 
 For a production-style run: `npm run build`, `npm run migrate:prod`, then `npm start`.
 
+Or run with Docker (runs migrations before starting the server):
+
+```bash
+docker build -t tomato-live .
+docker run --rm --env-file .env -p 3000:3000 tomato-live
+```
+
 ## Configuration
 
 [#configuration](#configuration)
@@ -218,7 +225,8 @@ The brief does not define these, so they are project decisions:
 - AI support tool names are `get_order_status`, `get_rider_location` and `get_delay_reason`.
 - Auth request fields: register `{name,email,password,role,lat,lng}`, login `{email,password}`. Public registration cannot create an admin.
 - Passwords must be 8 characters to 72 bytes (`bcrypt` limit). For `rider` registration, `lat` and `lng` are optional and ignored (`riders` stores capacity/load only).
-- `POST /api/eval/actors` caps each call at 1,000 riders, 100 restaurants, 1,000 customers (`rider_capacity` 1–20, default 2), and 20,000 total eval users; restaurants/customers are placed radially within 1 km of `near`, and eval users have no email or password.
+- `POST /api/eval/actors` caps each call at 1,000 riders, 100 restaurants, 1,000 customers (`rider_capacity` 1–20, default 2), and 200,000 total eval users; restaurants/customers are placed radially within 1 km of `near`, and eval users have no email or password.
+- `trust proxy` is set to `1` for reverse-proxy deployments (such as Render), and login rate limiting caps failures at 10 per IP+email (hashed in Redis) and 30 per IP per 15 minutes.
 
 ## Limitations
 
@@ -259,3 +267,5 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | Task 1 / Step 5: Auth, JWT, roles, and admin seed | `src/common/auth.ts`, `src/common/rate-limit.ts`, `src/modules/auth/*`, `src/db/seed-admin.ts`, `src/app.ts`, `vitest.config.ts`, `tests/unit/auth.test.ts`, `tests/integration/auth.test.ts`, `.env.example`, `package.json`, `README.md` | Added HS256-only JWT verification with Zod payload checks, Redis login failure rate limit, dummy bcrypt timing check, 72-byte password cap, case-insensitive email normalization, sequential integration tests, and env-only admin seed script. |
 | 2026-12-21 | Antigravity | Task 1 / Step 6: Eval actors hook | `src/modules/eval/*`, `src/app.ts`, `tests/integration/eval.test.ts`, `README.md` | Added `POST /api/eval/actors` gated by `EVAL_HOOKS_ENABLED`, radial 1 km jitter, `rider_capacity` 1–20, 20,000 total eval user cap, batch `unnest` transaction, and integration tests. |
 | 2026-12-21 | Antigravity | Task 1 / Step 7: Health and OpenAPI docs | `docs/openapi.yaml`, `src/common/health.ts`, `src/common/openapi.ts`, `src/app.ts`, `tests/unit/health-docs.test.ts`, `tests/integration/health.test.ts`, `package.json`, `README.md` | Removed `GET /` placeholder, added 2s-timeout parallel PG/Redis `/health` endpoint, OpenAPI 3.0.3 spec at `/docs` via `swagger-ui-express` + `yaml`, `$ref` & `swagger-parser` validation, and unit/integration tests. |
+| 2026-12-21 | Antigravity | Health check resilience fixes | `src/db/pg.ts`, `src/common/health.ts`, `tests/unit/health-docs.test.ts`, `README.md` | Added `keepAlive: true` and per-query 2s deadline + temporary client error listener in `checkPgHealth`, shared in-flight `/health` probe coalescing, and unit tests. |
+| 2026-12-21 | Antigravity | Task 1 / Step 8: Dockerfile, proxy, rate limit, eval cap | `Dockerfile`, `.dockerignore`, `src/app.ts`, `src/common/rate-limit.ts`, `src/modules/eval/eval.repo.ts`, `docs/openapi.yaml`, `tests/integration/auth.test.ts`, `README.md` | Added multi-stage non-root Node 22 Alpine Dockerfile (`exec node dist/server.js` after migrations), `trust proxy`, per-IP + hashed-email login rate limits, 200,000 eval cap, and local Docker verification. |
