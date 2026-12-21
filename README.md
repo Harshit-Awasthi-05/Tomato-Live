@@ -183,7 +183,7 @@ Or run with Docker against the Compose services (override `localhost` in `.env` 
 
 ```bash
 docker build -t tomato-live .
-docker run --rm --network <compose-network> --env-file .env \
+docker run --rm --network tomatolive_default --env-file .env \
   -e DATABASE_URL=postgres://postgres:postgres@postgres:5432/tomato_live \
   -e REDIS_URL=redis://redis:6379 \
   -p 3000:3000 tomato-live
