@@ -9,6 +9,7 @@ export const pool = new Pool({
   max: 10,
   connectionTimeoutMillis: 2000,
   idleTimeoutMillis: 30000,
+  keepAlive: true,
 });
 
 pool.on('error', (err) => {
@@ -33,8 +34,38 @@ export async function withTransaction<T>(
   }
 }
 
-export async function checkPgHealth(): Promise<void> {
-  await pool.query('SELECT 1');
+export async function checkPgHealth(
+  timeoutMs = 2000,
+  targetPool: Pick<Pool, 'connect'> = pool,
+): Promise<void> {
+  const client = await targetPool.connect();
+  let released = false;
+  let timer: NodeJS.Timeout | undefined;
+
+  try {
+    await Promise.race([
+      client.query('SELECT 1'),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error('PostgreSQL health check timed out');
+          if (!released) {
+            released = true;
+            // Destroy a stalled connection so repeated /health timeouts cannot exhaust pool slots.
+            client.release(err);
+          }
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    if (!released) {
+      released = true;
+      client.release();
+    }
+  }
 }
 
 export async function closePg(): Promise<void> {

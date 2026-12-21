@@ -38,22 +38,40 @@ async function runCheckWithTimeout(
   }
 }
 
+interface HealthResult {
+  healthy: boolean;
+  checks: {
+    postgres: 'ok' | 'error';
+    redis: 'ok' | 'error';
+  };
+}
+
 export function createHealthRouter(deps: HealthDeps = {}): Router {
   const router = Router();
   const checkPg = deps.checkPg ?? checkPgHealth;
   const checkRedis = deps.checkRedis ?? checkRedisHealth;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS;
+  let inFlightProbe: Promise<HealthResult> | null = null;
 
   router.get('/', async (_req, res) => {
-    const [postgres, redis] = await Promise.all([
-      runCheckWithTimeout('postgres', checkPg, timeoutMs),
-      runCheckWithTimeout('redis', checkRedis, timeoutMs),
-    ]);
+    if (inFlightProbe === null) {
+      inFlightProbe = Promise.all([
+        runCheckWithTimeout('postgres', checkPg, timeoutMs),
+        runCheckWithTimeout('redis', checkRedis, timeoutMs),
+      ])
+        .then(([postgres, redis]) => ({
+          healthy: postgres === 'ok' && redis === 'ok',
+          checks: { postgres, redis },
+        }))
+        .finally(() => {
+          inFlightProbe = null;
+        });
+    }
 
-    const healthy = postgres === 'ok' && redis === 'ok';
-    res.status(healthy ? 200 : 503).json({
-      status: healthy ? 'ok' : 'error',
-      checks: { postgres, redis },
+    const result = await inFlightProbe;
+    res.status(result.healthy ? 200 : 503).json({
+      status: result.healthy ? 'ok' : 'error',
+      checks: result.checks,
     });
   });
 

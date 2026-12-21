@@ -1,7 +1,9 @@
 import http from 'node:http';
+import type { PoolClient } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, type AppDeps } from '../../src/app.js';
 import { loadOpenApiSpec } from '../../src/common/openapi.js';
+import { checkPgHealth } from '../../src/db/pg.js';
 
 async function withAppServer(
   deps: AppDeps,
@@ -197,5 +199,46 @@ describe('health & docs (unit)', () => {
     for (const ref of refs) {
       expect(resolvePointer(spec, ref)).toBeDefined();
     }
+  });
+
+  it('coalesces concurrent /health requests into one in-flight probe', async () => {
+    let resolvePg: (() => void) | undefined;
+    const checkPg = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePg = resolve;
+        }),
+    );
+    const checkRedis = vi.fn(async () => {});
+
+    await withAppServer({ health: { checkPg, checkRedis } }, async (baseUrl) => {
+      const p1 = fetch(`${baseUrl}/health`);
+      const p2 = fetch(`${baseUrl}/health`);
+      await new Promise((r) => setTimeout(r, 20));
+      resolvePg?.();
+
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(checkPg).toHaveBeenCalledTimes(1);
+      expect(checkRedis).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('checkPgHealth destroys a stalled client on deadline so pool slots are freed', async () => {
+    const release = vi.fn();
+    const fakeClient = {
+      query: vi.fn(() => new Promise<never>(() => {})),
+      release,
+    } as unknown as PoolClient;
+    const fakePool = {
+      connect: vi.fn(async () => fakeClient),
+    };
+
+    await expect(checkPgHealth(30, fakePool)).rejects.toThrow(
+      /PostgreSQL health check timed out/,
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   });
 });
