@@ -49,7 +49,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | Setup | TypeScript strict, lint, Vitest, env validation, Docker Compose, `pg` and Redis clients | Done |
 | Migrations | `users`, `customers`, `restaurants`, `riders` with a checksummed, re-runnable runner | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Done |
-| M2 | Order state machine, idempotent order creation | Not started |
+| M2 | Order state machine, idempotent order creation | Done |
 | M3 | Rider locations in Redis GEO, 60 s offline detection | Not started |
 | M4 | Dispatch: offers, 30 s accept window, no double assignment | Not started |
 | M5 | Live tracking over SSE with ETA | Not started |
@@ -221,6 +221,7 @@ Added with their tasks: `PAYMENT_WEBHOOK_SECRET` (the public test value is `whse
 The brief does not define these, so they are project decisions:
 
 - Order body `{restaurant_id, items:[{name,qty,price}], drop?:{lat,lng}}`, status body `{status}`, location body `{lat, lng}`.
+- `items` allows 1–50 items with positive integer `qty` (max 100,000) and `price`; `total` is capped at 2,147,483,647, and `Idempotency-Key` must be 1–255 non-whitespace characters.
 - `total` is calculated on the server from the items, as an integer.
 - Cancellation: a customer only while PLACED, a restaurant while PLACED or ACCEPTED, an admin in any state except DELIVERED and CANCELLED. A paid order that is cancelled becomes `REFUND_REQUIRED`.
 - Dispatch radius is 5 km. A rider not seen for 60 s is offline.
@@ -275,3 +276,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | Task 1 / Step 8: Dockerfile, proxy, rate limit, eval cap | `Dockerfile`, `.dockerignore`, `src/app.ts`, `src/common/rate-limit.ts`, `src/modules/eval/eval.repo.ts`, `docs/openapi.yaml`, `tests/integration/auth.test.ts`, `README.md` | Added multi-stage non-root Node 22 Alpine Dockerfile (`exec node dist/server.js` after migrations), `trust proxy`, per-IP + hashed-email login rate limits, 200,000 eval cap, and local Docker verification. |
 | 2026-12-21 | Antigravity | Task 1 / Step 8 review fixes (`TRUST_PROXY`, atomic rate limit, Docker docs) | `src/config/env.ts`, `src/app.ts`, `src/common/rate-limit.ts`, `.env.example`, `tests/unit/env.test.ts`, `tests/unit/auth.test.ts`, `tests/integration/auth.test.ts`, `README.md` | Gated `trust proxy` behind `TRUST_PROXY` (default `false`), replaced `incr`+`expire` with atomic Lua fixed-window TTL, updated `docker run` Compose network example, and added `X-Forwarded-For` / TTL tests. |
 | 2026-12-21 | Antigravity | First deploy documentation | `README.md` | Added live Render URL, `/docs` link, and demo admin test login. |
+| 2026-12-22 | Antigravity | Task 2: Orders, idempotency, and state machine | `migrations/002_orders_and_offers.sql`, `src/modules/orders/*`, `src/app.ts`, `docs/openapi.yaml`, `tests/unit/orders-state-machine.test.ts`, `tests/integration/orders.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `orders`/`offers` migration, canonical `request_hash` idempotency, locked state-machine transitions with capacity release and after-commit hook, OpenAPI docs, and 20-iteration race tests against real PostgreSQL. |
