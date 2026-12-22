@@ -12,6 +12,11 @@ import { createPaymentsRouter } from './modules/payments/payments.routes.js';
 import type { PaymentWebhookDeps } from './modules/payments/payments.service.js';
 import { createRidersRouter } from './modules/riders/riders.routes.js';
 import type { RidersServiceDeps } from './modules/riders/riders.service.js';
+import {
+  createAdminRouter,
+  createSupportRouter,
+} from './modules/support/support.routes.js';
+import type { SupportDeps } from './modules/support/support.service.js';
 import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
 import type { TrackingDeps } from './modules/tracking/tracking.service.js';
 
@@ -23,6 +28,7 @@ export interface AppDeps {
   riders?: RidersServiceDeps;
   dispatch?: DispatchDeps;
   tracking?: TrackingDeps;
+  support?: SupportDeps;
   evalHooksEnabled?: boolean;
   trustProxy?: boolean;
   health?: HealthDeps;
@@ -53,6 +59,8 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use('/api/orders', createTrackingRouter(deps.tracking));
   app.use('/api/riders', createRidersRouter(deps.riders));
   app.use('/api/riders', createDispatchRouter(deps.dispatch));
+  app.use('/api/support', createSupportRouter(deps.support));
+  app.use('/api/admin', createAdminRouter(deps.support));
 
   const evalEnabled =
     deps.evalHooksEnabled ?? process.env.EVAL_HOOKS_ENABLED === 'true';
