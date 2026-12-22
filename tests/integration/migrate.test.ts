@@ -61,6 +61,7 @@ describe('runMigrations (integration)', () => {
     expect(first.applied).toEqual([
       '001_users_and_actors.sql',
       '002_orders_and_offers.sql',
+      '003_webhook_events.sql',
     ]);
     expect(first.skipped).toEqual([]);
 
@@ -69,6 +70,7 @@ describe('runMigrations (integration)', () => {
     expect(second.skipped).toEqual([
       '001_users_and_actors.sql',
       '002_orders_and_offers.sql',
+      '003_webhook_events.sql',
     ]);
 
     const tables = await testPool.query<{ tablename: string }>(
@@ -82,6 +84,7 @@ describe('runMigrations (integration)', () => {
       'riders',
       'schema_migrations',
       'users',
+      'webhook_events',
     ]);
   });
 
