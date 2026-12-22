@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import type { Redis } from 'ioredis';
 import type { Pool } from 'pg';
@@ -13,9 +14,11 @@ import { redis as defaultRedis } from '../../db/redis.js';
 import { createActorUser, findUserByEmail } from './auth.repo.js';
 
 const BCRYPT_ROUNDS = 10;
-// Precomputed valid bcrypt hash used when email does not exist to keep login timing uniform.
-const DUMMY_BCRYPT_HASH =
-  '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+// Generated once at startup when email does not exist to keep login timing uniform.
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync(
+  randomBytes(16).toString('hex'),
+  BCRYPT_ROUNDS,
+);
 
 export interface RegisterInput {
   name: string;

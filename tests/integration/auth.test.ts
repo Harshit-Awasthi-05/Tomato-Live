@@ -166,6 +166,23 @@ describe('auth routes & seed (integration)', () => {
     expect(count.rows[0]?.c).toBe(0);
   });
 
+  it('rejects login with an unknown email using 401 without revealing account existence', async () => {
+    const res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'nobody@example.com',
+        password: 'password123',
+      }),
+    });
+    expect(res.status).toBe(401);
+    const json = (await res.json()) as {
+      error: { code: string; message: string };
+    };
+    expect(json.error.code).toBe('UNAUTHORIZED');
+    expect(json.error.message).toBe('Invalid email or password');
+  });
+
   it('rejects duplicate email (case-insensitive) with 409', async () => {
     await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
