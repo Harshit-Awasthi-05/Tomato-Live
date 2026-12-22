@@ -52,7 +52,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | M2 | Order state machine, idempotent order creation | Done |
 | M3 | Rider locations in Redis GEO, 60 s offline detection | Done |
 | M4 | Dispatch: offers, 30 s accept window, no double assignment | Done |
-| M5 | Live tracking over SSE with ETA | Not started |
+| M5 | Live tracking over SSE with ETA | Done |
 | M6 | Payment webhook, signature check, idempotent | Done |
 | M7 | AI support with tool calls, delay classification for ops | Not started |
 | G1 | Integration tests for dispatch races | Done |
@@ -137,7 +137,7 @@ All tables above exist. Migrations 001 to 003 create them.
 | `POST /api/orders` | customer | `Idempotency-Key` header required |
 | `GET /api/orders/:id` | owner, assigned rider, admin | Includes `id`, `status`, `total` |
 | `POST /api/orders/:id/status` | by transition | Body `{status}` |
-| `GET /api/orders/:id/track` | owning customer, admin | SSE stream |
+| `GET /api/orders/:id/track` | owning customer, admin | SSE stream (`snapshot`, `status`, `location`, `eta`, 15s `: heartbeat`); test with `curl -N -H "Authorization: Bearer <token>" <url>/api/orders/<id>/track` |
 | `POST /api/riders/:id/location` | that rider | Body `{lat, lng}`, returns 204 |
 | `GET /api/riders/:id/offers` | that rider | `{"offers": [{"offer_id", "order_id"}]}` |
 | `POST /api/riders/:id/offers/:offerId/accept` | that rider | 409 on expired, full or taken |
@@ -242,6 +242,7 @@ The brief does not define these, so they are project decisions:
 - Passwords must be 8 characters to 72 bytes (`bcrypt` limit). For `rider` registration, `lat` and `lng` are optional and ignored (`riders` stores capacity/load only).
 - `POST /api/eval/actors` caps each call at 1,000 riders, 100 restaurants, 1,000 customers (`rider_capacity` 1–20, default 2), and 200,000 total eval users; restaurants/customers are placed radially within 1 km of `near`, and eval users have no email or password.
 - `TRUST_PROXY` defaults to `false` for direct connections and should be set to `true` behind a reverse proxy (such as Render) so `trust proxy = 1` is enabled; login rate limiting caps failures at 10 per IP+email (hashed in Redis) and 30 per IP per 15 minutes.
+- `GET /api/orders/:id/track` subscribes to Redis Pub/Sub and buffers events while loading the DB snapshot, replays only newer-version `status` events, re-checks DB status/version and rider staleness on each 15s heartbeat, and closes when `DELIVERED` or `CANCELLED`.
 
 ## Limitations
 
@@ -293,3 +294,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Error handler redaction & logging | `src/common/errors.ts`, `tests/unit/errors.test.ts`, `README.md` | Logged `name`, 200-char `message`, `stack`, `request_id`, `route`, and `status` with `postgres://`/`redis://` redaction; verified logs do not leak secrets. |
 | 2026-12-22 | Antigravity | Task 5: Dispatch queue, offers, and races | `package.json`, `package-lock.json`, `src/modules/dispatch/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/dispatch.test.ts`, `README.md` | Added BullMQ queue/worker (concurrency 10), 3s sweeper with Redis restart recovery, transactions A/B/C, `GET /api/riders/:id/offers` & `POST .../accept`, and 20x race tests with SQL invariant checks. |
 | 2026-12-22 | Antigravity | Task 6: Race tests, sweeper cursor, and simulator | `src/modules/dispatch/*`, `tests/integration/dispatch-races.test.ts`, `scripts/simulate.ts`, `tsconfig.scripts.json`, `package.json`, `README.md` | Added microsecond keyset cursor to `findStuckReadyOrders`, 5 missing 20x race tests + starvation test, and `scripts/simulate.ts` (verified 200-order normal and 300-order stress presets locally with 0 failures). |
+| 2026-12-22 | Antigravity | Task 7: Live tracking SSE and ETA | `src/modules/tracking/*`, `src/modules/orders/orders.service.ts`, `src/modules/dispatch/dispatch.service.ts`, `src/app.ts`, `src/server.ts`, `tests/unit/eta.test.ts`, `tests/integration/tracking.test.ts`, `docs/openapi.yaml`, `README.md` | Added pure ETA calculation, shared Redis Pub/Sub with refcounted channels, `GET /api/orders/:id/track` SSE with snapshot-load buffering, 15s heartbeat DB recovery, shutdown stream cleanup, OpenAPI docs, and unit/integration tests. |

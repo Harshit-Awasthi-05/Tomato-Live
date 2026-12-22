@@ -763,6 +763,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /api/orders/{id}/track:
+    get:
+      summary: Stream live order status, rider location, and ETA over Server-Sent Events
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'SSE stream emitting snapshot, status, location, eta events and 15s `: heartbeat` comments; closes on DELIVERED or CANCELLED'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: "event: snapshot\ndata: {\"order_id\":\"...\",\"status\":\"READY\",\"version\":4,\"location\":{\"lat\":12.9716,\"lng\":77.5946,\"age_seconds\":5,\"stale\":false},\"eta_seconds\":312}\n\n"
+        '400':
+          description: Invalid order UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Caller is not the owning customer or admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /api/payments/webhook:
     post:
       summary: Process a signed payment.succeeded webhook
