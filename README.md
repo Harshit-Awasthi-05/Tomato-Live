@@ -54,7 +54,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | M4 | Dispatch: offers, 30 s accept window, no double assignment | Done |
 | M5 | Live tracking over SSE with ETA | Done |
 | M6 | Payment webhook, signature check, idempotent | Done |
-| M7 | AI support with tool calls, delay classification for ops | Not started |
+| M7 | AI support with tool calls, delay classification for ops | Done |
 | G1 | Integration tests for dispatch races | Done |
 | G2 | Simulator: 200 orders, 100 moving riders | Done |
 | Bonus | Batching, surge-aware assignment | Not planned. Rate limiting only on login and support |
@@ -142,7 +142,8 @@ All tables above exist. Migrations 001 to 003 create them.
 | `GET /api/riders/:id/offers` | that rider | `{"offers": [{"offer_id", "order_id"}]}` |
 | `POST /api/riders/:id/offers/:offerId/accept` | that rider | 409 on expired, full or taken |
 | `POST /api/payments/webhook` | signature only | `X-Signature: t=<unix>,v1=<hex HMAC-SHA256>` |
-| `POST /api/support/ask` | customer | Answers from tool results only |
+| `POST /api/support/ask` | customer | Answers from tool results only (`{question, order_id?}` -> `{answer, order_id, status, delay_reason}`) |
+| `GET /api/admin/delays` | admin | Lists unfinished delayed orders with `delay_reason` and timing facts |
 | `POST /api/eval/actors` | public, only when `EVAL_HOOKS_ENABLED=true` | Test hook, exact shape from the brief; eval users have no email or password |
 | `GET /health`, `GET /docs` | public | `/health` checks PG and Redis (200/503); `/docs` serves OpenAPI |
 
@@ -213,8 +214,8 @@ All variables are validated with Zod at startup. The server will not start with 
 | `PAYMENT_WEBHOOK_SECRET` | HMAC secret for `POST /api/payments/webhook` (public test value: `whsec_aiopen_r2_test`) |
 | `ADMIN_EMAIL` | Admin email used only by `npm run seed:admin` |
 | `ADMIN_PASSWORD` | Admin password used only by `npm run seed:admin` |
-
-Added with their tasks: `LLM_API_KEY`, `LLM_MODEL`.
+| `LLM_API_KEY` | Optional Gemini API key (`x-goog-api-key` header); if missing or rate-limited, support falls back to template answers |
+| `LLM_MODEL` | Optional Gemini model name; defaults to `gemini-3.5-flash-lite` |
 
 ## Test logins
 
@@ -243,6 +244,8 @@ The brief does not define these, so they are project decisions:
 - `POST /api/eval/actors` caps each call at 1,000 riders, 100 restaurants, 1,000 customers (`rider_capacity` 1–20, default 2), and 200,000 total eval users; restaurants/customers are placed radially within 1 km of `near`, and eval users have no email or password.
 - `TRUST_PROXY` defaults to `false` for direct connections and should be set to `true` behind a reverse proxy (such as Render) so `trust proxy = 1` is enabled; login rate limiting caps failures at 10 per IP+email (hashed in Redis) and 30 per IP per 15 minutes.
 - `GET /api/orders/:id/track` subscribes to Redis Pub/Sub and buffers events while loading the DB snapshot, replays only newer-version `status` events, re-checks DB status/version and rider staleness on each 15s heartbeat, and closes when `DELIVERED` or `CANCELLED`.
+- `POST /api/support/ask` caps `question` at 500 chars and rate-limits customers at 20 requests per 15 minutes; Gemini calls use `x-goog-api-key` with an 8s per-call timeout (1 retry on transient error, no retry on `429`), a 15s overall deadline, and at most 3 tool rounds, falling back to a deterministic template if the key is missing, a tool was skipped, or another status is named.
+- `GET /api/admin/delays` checks up to 500 unfinished orders and reads rider `lastseen` scores in one Redis `ZMSCORE` call; delay thresholds (first match wins) are `PAYMENT_PENDING` (>2m from `created_at`), `RESTAURANT_NOT_ACCEPTED` (>5m from `paid_at`), `FOOD_PREPARING` (>15m from `accepted_at`), `NO_RIDER_AVAILABLE` (>2m from `ready_at`), `RIDER_OFFLINE` (>60s silent), `PICKUP_DELAYED` (>10m from `assigned_at`), `DELIVERY_DELAYED` (>30m from `picked_up_at`).
 
 ## Limitations
 
@@ -295,3 +298,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Task 5: Dispatch queue, offers, and races | `package.json`, `package-lock.json`, `src/modules/dispatch/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/dispatch.test.ts`, `README.md` | Added BullMQ queue/worker (concurrency 10), 3s sweeper with Redis restart recovery, transactions A/B/C, `GET /api/riders/:id/offers` & `POST .../accept`, and 20x race tests with SQL invariant checks. |
 | 2026-12-22 | Antigravity | Task 6: Race tests, sweeper cursor, and simulator | `src/modules/dispatch/*`, `tests/integration/dispatch-races.test.ts`, `scripts/simulate.ts`, `tsconfig.scripts.json`, `package.json`, `README.md` | Added microsecond keyset cursor to `findStuckReadyOrders`, 5 missing 20x race tests + starvation test, and `scripts/simulate.ts` (verified 200-order normal and 300-order stress presets locally with 0 failures). |
 | 2026-12-22 | Antigravity | Task 7: Live tracking SSE and ETA | `src/modules/tracking/*`, `src/modules/orders/orders.service.ts`, `src/modules/dispatch/dispatch.service.ts`, `src/app.ts`, `src/server.ts`, `tests/unit/eta.test.ts`, `tests/integration/tracking.test.ts`, `docs/openapi.yaml`, `README.md` | Added pure ETA calculation, shared Redis Pub/Sub with refcounted channels, `GET /api/orders/:id/track` SSE with snapshot-load buffering, 15s heartbeat DB recovery, shutdown stream cleanup, OpenAPI docs, and unit/integration tests. |
+| 2026-12-22 | Antigravity | Task 8: AI support & admin delays | `src/config/env.ts`, `.env.example`, `src/common/rate-limit.ts`, `src/modules/support/*`, `src/app.ts`, `tests/unit/env.test.ts`, `tests/unit/support-delay.test.ts`, `tests/integration/support.test.ts`, `docs/openapi.yaml`, `README.md` | Added optional `LLM_API_KEY`/`LLM_MODEL` (`gemini-3.5-flash-lite` default), Gemini REST tool-calling loop with `thoughtSignature` & `id` preservation, `x-goog-api-key` header, 8s/15s timeouts, template fallback, delay classifier, `/api/support/ask`, `/api/admin/delays`, unit/integration tests, and live Gemini tool-call check. |
