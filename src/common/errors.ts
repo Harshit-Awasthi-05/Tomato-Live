@@ -78,7 +78,7 @@ function isBodyParserError(
 }
 
 const CONNECTION_STRING_REGEX =
-  /(?:(?<![a-z0-9_])|(?<=%[0-9a-f]{2}))(?:postgres|postgresql|redis|rediss)(?::\/\/|%3A%2F%2F|:%2F%2F)\S+/gi;
+  /(?:(?<![a-z0-9])|(?<=%[0-9a-f]{2}))(?:postgres|postgresql|redis|rediss)(?::|%3A)(?:\/|%2F){2}\S+/gi;
 
 function redactConnectionStrings(text: string): string {
   return text.replace(CONNECTION_STRING_REGEX, '[redacted]');
@@ -90,7 +90,7 @@ export function errorHandler(
   res: Response,
   next: NextFunction,
 ): void {
-  // Delegate to Express default handler if an SSE or streamed response already started.
+
   if (res.headersSent) {
     next(err);
     return;

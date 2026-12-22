@@ -211,7 +211,7 @@ describe('shared error handling', () => {
         'req-postgres://u:reqid-secret@pg.internal:5432/db';
       next();
     });
-    testApp.get('/orders/:target', () => {
+    testApp.get('/orders/*target', () => {
       const err = new Error('boom');
       err.name = 'redis://u:name-secret@redis.internal:6379';
       throw err;
@@ -248,6 +248,46 @@ describe('shared error handling', () => {
       const loggedMixed = errSpy.mock.calls.flat().join(' ');
       expect(loggedMixed).toContain('[redacted]');
       expect(loggedMixed).not.toContain('mixed-slash-secret');
+
+      errSpy.mockClear();
+      const resEncodedColon = await fetch(
+        `${started.baseUrl}/orders/postgres%3A//u:colon-secret@pg.internal:5432%2Fdb`,
+      );
+      expect(resEncodedColon.status).toBe(500);
+      const loggedColon = errSpy.mock.calls.flat().join(' ');
+      expect(loggedColon).toContain('[redacted]');
+      expect(loggedColon).not.toContain('colon-secret');
+
+      errSpy.mockClear();
+      const resPartialSlash = await fetch(
+        `${started.baseUrl}/orders/postgres:/%2Fu:partial-slash-secret@pg.internal:5432%2Fdb`,
+      );
+      expect(resPartialSlash.status).toBe(500);
+      const loggedPartial = errSpy.mock.calls.flat().join(' ');
+      expect(loggedPartial).toContain('[redacted]');
+      expect(loggedPartial).not.toContain('partial-slash-secret');
+
+      errSpy.mockClear();
+      const testAppUnderscore = express();
+      testAppUnderscore.get('/underscore', () => {
+        const err = new Error('boom');
+        err.name = 'err_postgres://u:underscore-name-secret@pg.internal:5432/db';
+        err.stack =
+          'err_postgres://u:underscore-stack-secret@pg.internal:5432/db\n    at app.ts:1:1';
+        throw err;
+      });
+      testAppUnderscore.use(errorHandler);
+      const startedU = await startTestServer(testAppUnderscore);
+      try {
+        const resU = await fetch(`${startedU.baseUrl}/underscore`);
+        expect(resU.status).toBe(500);
+        const loggedU = errSpy.mock.calls.flat().join(' ');
+        expect(loggedU).toContain('[redacted]');
+        expect(loggedU).not.toContain('underscore-name-secret');
+        expect(loggedU).not.toContain('underscore-stack-secret');
+      } finally {
+        await startedU.close();
+      }
     } finally {
       errSpy.mockRestore();
       await started.close();
