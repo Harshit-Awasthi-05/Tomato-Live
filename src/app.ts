@@ -4,6 +4,8 @@ import { errorHandler, notFoundHandler } from './common/errors.js';
 import { createHealthRouter, type HealthDeps } from './common/health.js';
 import { loadOpenApiSpec } from './common/openapi.js';
 import { createAuthRouter, type AuthRouterDeps } from './modules/auth/auth.routes.js';
+import { createDispatchRouter } from './modules/dispatch/dispatch.routes.js';
+import type { DispatchDeps } from './modules/dispatch/dispatch.service.js';
 import { createEvalRouter, type EvalRouterDeps } from './modules/eval/eval.routes.js';
 import { createOrdersRouter, type OrdersRouterDeps } from './modules/orders/orders.routes.js';
 import { createPaymentsRouter } from './modules/payments/payments.routes.js';
@@ -17,6 +19,7 @@ export interface AppDeps {
   orders?: OrdersRouterDeps;
   payments?: PaymentWebhookDeps;
   riders?: RidersServiceDeps;
+  dispatch?: DispatchDeps;
   evalHooksEnabled?: boolean;
   trustProxy?: boolean;
   health?: HealthDeps;
@@ -45,6 +48,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use('/api/auth', createAuthRouter(deps.auth));
   app.use('/api/orders', createOrdersRouter(deps.orders));
   app.use('/api/riders', createRidersRouter(deps.riders));
+  app.use('/api/riders', createDispatchRouter(deps.dispatch));
 
   const evalEnabled =
     deps.evalHooksEnabled ?? process.env.EVAL_HOOKS_ENABLED === 'true';

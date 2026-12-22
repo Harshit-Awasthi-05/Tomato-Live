@@ -2,11 +2,24 @@ import http from 'node:http';
 import { getEnv } from './config/env.js';
 import { closePg } from './db/pg.js';
 import { closeRedis } from './db/redis.js';
+import { startDispatchSystem } from './modules/dispatch/dispatch.queue.js';
 import { startOfflineCleanupTimer } from './modules/riders/riders.service.js';
 import { createApp } from './app.js';
 
 const env = getEnv();
-const server = http.createServer(createApp());
+const dispatchSystem = await startDispatchSystem();
+
+const app = createApp({
+  orders: {
+    onOrderStatusChanged: async ({ order }) => {
+      if (order.status === 'READY') {
+        await dispatchSystem.enqueueDispatch(order.id);
+      }
+    },
+  },
+});
+
+const server = http.createServer(app);
 const stopOfflineCleanup = startOfflineCleanupTimer();
 
 server.listen(env.PORT, () => {
@@ -30,7 +43,11 @@ async function shutdown(signal: string): Promise<void> {
     server.close(() => resolve());
   });
 
-  await Promise.allSettled([closePg(), closeRedis()]);
+  await Promise.allSettled([
+    dispatchSystem.close(),
+    closePg(),
+    closeRedis(),
+  ]);
   process.exit(0);
 }
 
