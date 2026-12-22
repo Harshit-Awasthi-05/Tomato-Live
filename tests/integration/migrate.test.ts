@@ -56,20 +56,28 @@ afterAll(async () => {
 });
 
 describe('runMigrations (integration)', () => {
-  it('applies 001_users_and_actors.sql on first run and skips it on second run', async () => {
+  it('applies all migrations on first run and skips them on second run', async () => {
     const first = await runMigrations(testPool);
-    expect(first.applied).toEqual(['001_users_and_actors.sql']);
+    expect(first.applied).toEqual([
+      '001_users_and_actors.sql',
+      '002_orders_and_offers.sql',
+    ]);
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(testPool);
     expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(['001_users_and_actors.sql']);
+    expect(second.skipped).toEqual([
+      '001_users_and_actors.sql',
+      '002_orders_and_offers.sql',
+    ]);
 
     const tables = await testPool.query<{ tablename: string }>(
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
     );
     expect(tables.rows.map((r) => r.tablename)).toEqual([
       'customers',
+      'offers',
+      'orders',
       'restaurants',
       'riders',
       'schema_migrations',
