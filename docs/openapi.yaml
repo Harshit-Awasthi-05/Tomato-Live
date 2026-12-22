@@ -500,7 +500,10 @@ components:
       type: object
       required:
         - delays
+        - truncated
       properties:
+        truncated:
+          type: boolean
         delays:
           type: array
           items:

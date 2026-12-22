@@ -29,6 +29,7 @@ export interface SupportDeps {
   geminiCaller?: GeminiCaller;
   overallDeadlineMs?: number;
   rateLimitMax?: number;
+  adminDelaysLimit?: number;
 }
 
 export interface AskSupportResult {
@@ -200,15 +201,15 @@ const ADMIN_DELAYS_LIMIT = 500;
 
 export async function listAdminDelays(
   deps: SupportDeps = {},
-): Promise<{ delays: AdminDelayItem[] }> {
+): Promise<{ delays: AdminDelayItem[]; truncated: boolean }> {
   const targetPool = deps.pool ?? defaultPool;
   const redisClient = deps.redis ?? defaultRedis;
   const nowMs = (deps.nowMs ?? Date.now)();
+  const limit = deps.adminDelaysLimit ?? ADMIN_DELAYS_LIMIT;
 
-  const orders = await findUnfinishedOrdersForDelays(
-    ADMIN_DELAYS_LIMIT,
-    targetPool,
-  );
+  const fetchedRows = await findUnfinishedOrdersForDelays(limit, targetPool);
+  const truncated = fetchedRows.length > limit;
+  const orders = truncated ? fetchedRows.slice(0, limit) : fetchedRows;
 
   const riderIds = Array.from(
     new Set(
@@ -255,5 +256,5 @@ export async function listAdminDelays(
     }
   }
 
-  return { delays };
+  return { delays, truncated };
 }

@@ -66,9 +66,9 @@ export async function findUnfinishedOrdersForDelays(
   const res = await targetPool.query<SupportOrderRow>(
     `${SUPPORT_ORDER_SELECT}
      WHERE o.status NOT IN ('DELIVERED', 'CANCELLED')
-     ORDER BY o.created_at ASC, o.id ASC
+     ORDER BY o.created_at DESC, o.id DESC
      LIMIT $1`,
-    [limit],
+    [limit + 1],
   );
   return res.rows;
 }

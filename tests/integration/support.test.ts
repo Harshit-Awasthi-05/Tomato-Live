@@ -54,6 +54,7 @@ let fakeNowMs = 1_700_000_000_000;
 let mockCaller: GeminiCaller;
 let mockApiKey: string | undefined = 'test-gemini-key';
 let rateLimitMax = 20;
+let adminDelaysLimit = 500;
 
 async function seedActors(): Promise<void> {
   await testPool.query(
@@ -146,6 +147,9 @@ beforeAll(async () => {
       get rateLimitMax() {
         return rateLimitMax;
       },
+      get adminDelaysLimit() {
+        return adminDelaysLimit;
+      },
     },
   });
 
@@ -167,6 +171,7 @@ beforeEach(async () => {
   fakeNowMs = 1_700_000_000_000;
   mockApiKey = 'test-gemini-key';
   rateLimitMax = 20;
+  adminDelaysLimit = 500;
   await testPool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await runMigrations(testPool);
   await seedActors();
@@ -736,9 +741,45 @@ describe('POST /api/support/ask and GET /api/admin/delays (integration)', () => 
     expect(adminRes.status).toBe(200);
     const body = (await adminRes.json()) as {
       delays: Array<{ order_id: string; delay_reason: string }>;
+      truncated: boolean;
     };
+    expect(body.truncated).toBe(false);
     expect(body.delays).toHaveLength(1);
     expect(body.delays[0]?.order_id).toBe('80000000-0000-4000-8000-000000000001');
+    expect(body.delays[0]?.delay_reason).toBe('PAYMENT_PENDING');
+  });
+
+  it('orders unfinished orders newest first and sets truncated when exceeding limit', async () => {
+    adminDelaysLimit = 2;
+    // 3 older unfinished orders
+    for (let i = 1; i <= 3; i++) {
+      await insertOrder({
+        id: `90000000-0000-4000-8000-00000000000${i}`,
+        status: 'PLACED',
+        paymentStatus: 'PENDING',
+        createdAt: new Date(fakeNowMs - (1_000 - i) * 1_000),
+      });
+    }
+    // 1 newer delayed order
+    const newestOrderId = '90000000-0000-4000-8000-000000000009';
+    await insertOrder({
+      id: newestOrderId,
+      status: 'PLACED',
+      paymentStatus: 'PENDING',
+      createdAt: new Date(fakeNowMs - 200_000),
+    });
+
+    const res = await fetch(`${baseUrl}/api/admin/delays`, {
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      delays: Array<{ order_id: string; delay_reason: string }>;
+      truncated: boolean;
+    };
+    expect(body.truncated).toBe(true);
+    expect(body.delays).toHaveLength(2);
+    expect(body.delays[0]?.order_id).toBe(newestOrderId);
     expect(body.delays[0]?.delay_reason).toBe('PAYMENT_PENDING');
   });
 });
