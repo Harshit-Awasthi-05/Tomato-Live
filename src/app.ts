@@ -12,6 +12,8 @@ import { createPaymentsRouter } from './modules/payments/payments.routes.js';
 import type { PaymentWebhookDeps } from './modules/payments/payments.service.js';
 import { createRidersRouter } from './modules/riders/riders.routes.js';
 import type { RidersServiceDeps } from './modules/riders/riders.service.js';
+import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
+import type { TrackingDeps } from './modules/tracking/tracking.service.js';
 
 export interface AppDeps {
   auth?: AuthRouterDeps;
@@ -20,6 +22,7 @@ export interface AppDeps {
   payments?: PaymentWebhookDeps;
   riders?: RidersServiceDeps;
   dispatch?: DispatchDeps;
+  tracking?: TrackingDeps;
   evalHooksEnabled?: boolean;
   trustProxy?: boolean;
   health?: HealthDeps;
@@ -47,6 +50,7 @@ export function createApp(deps: AppDeps = {}): Express {
 
   app.use('/api/auth', createAuthRouter(deps.auth));
   app.use('/api/orders', createOrdersRouter(deps.orders));
+  app.use('/api/orders', createTrackingRouter(deps.tracking));
   app.use('/api/riders', createRidersRouter(deps.riders));
   app.use('/api/riders', createDispatchRouter(deps.dispatch));
 
