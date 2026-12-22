@@ -14,7 +14,12 @@ import {
   listRiderPendingOffers,
   type CreatedOffer,
   type RiderOfferSummary,
+  type StuckOrderCursor,
 } from './dispatch.repo.js';
+
+export interface SweeperState {
+  stuckCursor: StuckOrderCursor | null;
+}
 
 export interface DispatchDeps {
   pool?: Pool;
@@ -22,6 +27,7 @@ export interface DispatchDeps {
   nowMs?: () => number;
   enqueueDispatch?: (orderId: string) => Promise<void>;
   enqueueExpire?: (offerId: string) => Promise<void>;
+  sweeperState?: SweeperState;
 }
 
 export function orderChannel(orderId: string): string {
@@ -130,16 +136,24 @@ export async function expireOffer(
   return expiredOrderId;
 }
 
+const defaultSweeperState: SweeperState = { stuckCursor: null };
+
 export async function runSweeper(deps: DispatchDeps = {}): Promise<void> {
   const targetPool = deps.pool ?? defaultPool;
+  const sweeperState = deps.sweeperState ?? defaultSweeperState;
   const overdueOffers = await findOverduePendingOffers(100, targetPool);
   for (const offerId of overdueOffers) {
     await expireOffer(offerId, deps);
   }
 
   if (deps.enqueueDispatch) {
-    const stuckOrders = await findStuckReadyOrders(100, targetPool);
-    for (const orderId of stuckOrders) {
+    const { orderIds, nextCursor } = await findStuckReadyOrders(
+      100,
+      sweeperState.stuckCursor,
+      targetPool,
+    );
+    sweeperState.stuckCursor = nextCursor;
+    for (const orderId of orderIds) {
       try {
         await deps.enqueueDispatch(orderId);
       } catch (err) {

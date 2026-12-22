@@ -291,21 +291,47 @@ export async function findOverduePendingOffers(
   return res.rows.map((r) => r.id);
 }
 
+export interface StuckOrderCursor {
+  createdAtText: string;
+  id: string;
+}
+
+export interface StuckReadyOrdersResult {
+  orderIds: string[];
+  nextCursor: StuckOrderCursor | null;
+}
+
 export async function findStuckReadyOrders(
   limit: number = 100,
+  cursor: StuckOrderCursor | null = null,
   targetPool: Pool = defaultPool,
-): Promise<string[]> {
-  const res = await targetPool.query<{ id: string }>(
-    `SELECT o.id FROM orders o
+): Promise<StuckReadyOrdersResult> {
+  const res = await targetPool.query<{ id: string; created_at_text: string }>(
+    `SELECT o.id, o.created_at::text AS created_at_text
+     FROM orders o
      WHERE o.status = 'READY'
        AND o.rider_id IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM offers f
          WHERE f.order_id = o.id AND f.status = 'PENDING'
        )
-     ORDER BY o.created_at ASC
+       AND (
+         $2::text IS NULL
+         OR (o.created_at, o.id) > ($2::timestamptz, $3::uuid)
+       )
+     ORDER BY o.created_at ASC, o.id ASC
      LIMIT $1`,
-    [limit],
+    [limit, cursor?.createdAtText ?? null, cursor?.id ?? null],
   );
-  return res.rows.map((r) => r.id);
+
+  const last = res.rows.at(-1);
+  const nextCursor: StuckOrderCursor | null =
+    res.rows.length === limit && last
+      ? { createdAtText: last.created_at_text, id: last.id }
+      : null;
+
+  return {
+    orderIds: res.rows.map((r) => r.id),
+    nextCursor,
+  };
 }

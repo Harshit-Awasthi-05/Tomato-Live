@@ -111,6 +111,7 @@ export async function startDispatchSystem(
     ...(options.nowMs ? { nowMs: options.nowMs } : {}),
     enqueueDispatch,
     enqueueExpire,
+    sweeperState: { stuckCursor: null },
   };
 
   const worker = new Worker<DispatchJobData>(
