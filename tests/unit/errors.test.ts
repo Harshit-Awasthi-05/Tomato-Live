@@ -1,6 +1,6 @@
 import http from 'node:http';
 import express from 'express';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
 import {
@@ -114,7 +114,9 @@ describe('shared error handling', () => {
     });
 
     testApp.get('/boom', async () => {
-      throw new Error('db failed with super-secret-password-123');
+      throw new Error(
+        'db failed at postgres://app:super-secret-password-123@db.internal:5432/tomato',
+      );
     });
 
     testApp.use(notFoundHandler);
@@ -146,19 +148,58 @@ describe('shared error handling', () => {
       expect(zodJson.error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
       expect(zodJson.error.details.issues[0]?.path).toBe('password');
 
-      const boomRes = await fetch(`${started.baseUrl}/boom`);
-      expect(boomRes.status).toBe(500);
-      const boomText = await boomRes.text();
-      expect(boomText).not.toContain('super-secret-password-123');
-      expect(boomText).not.toContain('at ');
-      expect(JSON.parse(boomText)).toEqual({
-        error: {
-          code: ERROR_CODES.INTERNAL_ERROR,
-          message: 'Internal server error',
-          details: {},
-        },
-      });
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const boomRes = await fetch(`${started.baseUrl}/boom?secretQuery=xyz`);
+        expect(boomRes.status).toBe(500);
+        const boomText = await boomRes.text();
+        expect(boomText).not.toContain('super-secret-password-123');
+        expect(boomText).not.toContain('at ');
+        expect(JSON.parse(boomText)).toEqual({
+          error: {
+            code: ERROR_CODES.INTERNAL_ERROR,
+            message: 'Internal server error',
+            details: {},
+          },
+        });
+
+        const logged = errSpy.mock.calls.flat().join(' ');
+        expect(logged).toContain('[redacted]');
+        expect(logged).toContain('GET /boom');
+        expect(logged).not.toContain('super-secret-password-123');
+        expect(logged).not.toContain('secretQuery');
+      } finally {
+        errSpy.mockRestore();
+      }
     } finally {
+      await started.close();
+    }
+  });
+
+  it('redacts connection-string passwords containing ) or \' in both message and stack', async () => {
+    const testApp = express();
+    testApp.get('/boom-special', () => {
+      const err = new Error(
+        "failed redis://u:pw'secret)1@redis.internal:6379 and postgresql://u:pw)secret'2@pg.internal:5432/db",
+      );
+      err.stack =
+        "Error: rediss://u:stack'pw)3@cache.internal:6380\n    at handler (app.ts:1:1)";
+      throw err;
+    });
+    testApp.use(errorHandler);
+
+    const started = await startTestServer(testApp);
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await fetch(`${started.baseUrl}/boom-special`);
+      expect(res.status).toBe(500);
+      const logged = errSpy.mock.calls.flat().join(' ');
+      expect(logged).toContain('[redacted]');
+      expect(logged).not.toContain("pw'secret)1");
+      expect(logged).not.toContain("pw)secret'2");
+      expect(logged).not.toContain("stack'pw)3");
+    } finally {
+      errSpy.mockRestore();
       await started.close();
     }
   });

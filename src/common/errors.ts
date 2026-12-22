@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 
@@ -76,6 +77,13 @@ function isBodyParserError(
   return err instanceof Error && 'type' in err;
 }
 
+const CONNECTION_STRING_REGEX =
+  /\b(?:postgres|postgresql|redis|rediss):\/\/\S+/gi;
+
+function redactConnectionStrings(text: string): string {
+  return text.replace(CONNECTION_STRING_REGEX, '[redacted]');
+}
+
 export function errorHandler(
   err: unknown,
   req: Request,
@@ -145,9 +153,30 @@ export function errorHandler(
     }
   }
 
-  // Log only route and error message; never log request bodies, headers, or tokens.
-  const message = err instanceof Error ? err.message : 'Unknown error';
-  console.error(`Unhandled error on ${req.method} ${req.path}:`, message);
+  // Log only safe metadata and redacted error details; never log body, headers, or query string.
+ const errorName = redactConnectionStrings(
+  err instanceof Error ? err.name : 'Error',
+).slice(0, 100);
+  const rawMessage = err instanceof Error ? err.message : 'Unknown error';
+  const message = redactConnectionStrings(rawMessage).slice(0, 200);
+  const stack =
+    err instanceof Error && err.stack
+      ? redactConnectionStrings(err.stack)
+      : undefined;
+  const requestId =
+    'id' in req && typeof req.id === 'string' ? req.id : randomUUID();
+
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      request_id: requestId,
+      route: `${req.method} ${req.path}`.slice(0, 200),
+      status: 500,
+      name: errorName,
+      message,
+      stack,
+    }),
+  );
 
   res
     .status(500)
