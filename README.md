@@ -212,7 +212,7 @@ Added with their tasks: `PAYMENT_WEBHOOK_SECRET` (the public test value is `whse
 
 [#test-logins](#test-logins)
 
-- Admin (demo): `admin@tomatolive.example` / `[REDACTED]`
+- Admin (demo): `admin@tomatolive.example` / `***********`
 
 ## Assumptions
 
