@@ -203,4 +203,54 @@ describe('shared error handling', () => {
       await started.close();
     }
   });
+
+  it('redacts connection strings in errorName, request_id, and route before logging', async () => {
+    const testApp = express();
+    testApp.use((req, _res, next) => {
+      (req as express.Request & { id?: string }).id =
+        'req-postgres://u:reqid-secret@pg.internal:5432/db';
+      next();
+    });
+    testApp.get('/orders/:target', () => {
+      const err = new Error('boom');
+      err.name = 'redis://u:name-secret@redis.internal:6379';
+      throw err;
+    });
+    testApp.use(errorHandler);
+
+    const started = await startTestServer(testApp);
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await fetch(
+        `${started.baseUrl}/orders/${encodeURIComponent('postgres://u:route-secret@pg.internal:5432/db')}`,
+      );
+      expect(res.status).toBe(500);
+      const logged = errSpy.mock.calls.flat().join(' ');
+      expect(logged).toContain('[redacted]');
+      expect(logged).not.toContain('reqid-secret');
+      expect(logged).not.toContain('name-secret');
+      expect(logged).not.toContain('route-secret');
+
+      errSpy.mockClear();
+      const resEq = await fetch(
+        `${started.baseUrl}/orders/${encodeURIComponent('target=postgres://u:encoded-eq-secret@pg.internal:5432/db')}`,
+      );
+      expect(resEq.status).toBe(500);
+      const loggedEq = errSpy.mock.calls.flat().join(' ');
+      expect(loggedEq).toContain('[redacted]');
+      expect(loggedEq).not.toContain('encoded-eq-secret');
+
+      errSpy.mockClear();
+      const resMixed = await fetch(
+        `${started.baseUrl}/orders/postgres:%2F%2Fu:mixed-slash-secret@pg.internal:5432%2Fdb`,
+      );
+      expect(resMixed.status).toBe(500);
+      const loggedMixed = errSpy.mock.calls.flat().join(' ');
+      expect(loggedMixed).toContain('[redacted]');
+      expect(loggedMixed).not.toContain('mixed-slash-secret');
+    } finally {
+      errSpy.mockRestore();
+      await started.close();
+    }
+  });
 });

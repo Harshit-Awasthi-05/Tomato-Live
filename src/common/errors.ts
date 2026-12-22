@@ -78,7 +78,7 @@ function isBodyParserError(
 }
 
 const CONNECTION_STRING_REGEX =
-  /\b(?:postgres|postgresql|redis|rediss):\/\/\S+/gi;
+  /(?:(?<![a-z0-9_])|(?<=%[0-9a-f]{2}))(?:postgres|postgresql|redis|rediss)(?::\/\/|%3A%2F%2F|:%2F%2F)\S+/gi;
 
 function redactConnectionStrings(text: string): string {
   return text.replace(CONNECTION_STRING_REGEX, '[redacted]');
@@ -163,14 +163,19 @@ export function errorHandler(
     err instanceof Error && err.stack
       ? redactConnectionStrings(err.stack)
       : undefined;
-  const requestId =
+  const rawRequestId =
     'id' in req && typeof req.id === 'string' ? req.id : randomUUID();
+  const requestId = redactConnectionStrings(rawRequestId);
+  const route = redactConnectionStrings(`${req.method} ${req.path}`).slice(
+    0,
+    200,
+  );
 
   console.error(
     JSON.stringify({
       level: 'error',
       request_id: requestId,
-      route: `${req.method} ${req.path}`.slice(0, 200),
+      route,
       status: 500,
       name: errorName,
       message,
