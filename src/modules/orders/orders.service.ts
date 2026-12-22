@@ -19,6 +19,7 @@ import {
 export type OrderStatusChangedHook = (event: {
   order: OrderDto;
   previousStatus: OrderStatus;
+  version: number;
 }) => Promise<void> | void;
 
 export const noopStatusChangedHook: OrderStatusChangedHook = () => {};
@@ -93,6 +94,7 @@ export async function changeOrderStatus(
     await onStatusChanged({
       order: dto,
       previousStatus: result.previousStatus,
+      version: result.order.version,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';

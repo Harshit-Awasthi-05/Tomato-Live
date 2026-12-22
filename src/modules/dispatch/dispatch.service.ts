@@ -95,10 +95,8 @@ export async function acceptOffer(
       await redisClient.publish(
         orderChannel(result.order.id),
         JSON.stringify({
-          type: 'assigned',
-          order_id: result.order.id,
-          rider_id: riderId,
           status: result.order.status,
+          rider_id: riderId,
           version: result.version,
         }),
       );
