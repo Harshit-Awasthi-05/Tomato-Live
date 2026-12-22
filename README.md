@@ -53,7 +53,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | M3 | Rider locations in Redis GEO, 60 s offline detection | Not started |
 | M4 | Dispatch: offers, 30 s accept window, no double assignment | Not started |
 | M5 | Live tracking over SSE with ETA | Not started |
-| M6 | Payment webhook, signature check, idempotent | Not started |
+| M6 | Payment webhook, signature check, idempotent | Done |
 | M7 | AI support with tool calls, delay classification for ops | Not started |
 | G1 | Integration tests for dispatch races | Not started |
 | G2 | Simulator: 200 orders, 100 moving riders | Not started |
@@ -203,6 +203,7 @@ All variables are validated with Zod at startup. The server will not start with 
 | `JWT_SECRET` | Token signing, at least 32 characters. Replace the placeholder in `.env.example` |
 | `EVAL_HOOKS_ENABLED` | `true` exposes `POST /api/eval/actors` |
 | `TRUST_PROXY` | Set to `true` behind a reverse proxy (e.g. Render); defaults to `false` |
+| `PAYMENT_WEBHOOK_SECRET` | HMAC secret for `POST /api/payments/webhook` (public test value: `whsec_aiopen_r2_test`) |
 | `ADMIN_EMAIL` | Admin email used only by `npm run seed:admin` |
 | `ADMIN_PASSWORD` | Admin password used only by `npm run seed:admin` |
 
@@ -226,6 +227,7 @@ The brief does not define these, so they are project decisions:
 - Cancellation: a customer only while PLACED, a restaurant while PLACED or ACCEPTED, an admin in any state except DELIVERED and CANCELLED. A paid order that is cancelled becomes `REFUND_REQUIRED`.
 - Dispatch radius is 5 km. A rider not seen for 60 s is offline.
 - A repeated webhook returns 200 and changes nothing. A replayed order request returns the original order with 201.
+- Webhook timestamps (`t` in `X-Signature`) are accepted within ±300 seconds of server time.
 - ETA is straight-line distance × 1.3 at 20 km/h, with 15 minutes of preparation time.
 - AI support tool names are `get_order_status`, `get_rider_location` and `get_delay_reason`.
 - Auth request fields: register `{name,email,password,role,lat,lng}`, login `{email,password}`. Public registration cannot create an admin.
@@ -277,3 +279,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | Task 1 / Step 8 review fixes (`TRUST_PROXY`, atomic rate limit, Docker docs) | `src/config/env.ts`, `src/app.ts`, `src/common/rate-limit.ts`, `.env.example`, `tests/unit/env.test.ts`, `tests/unit/auth.test.ts`, `tests/integration/auth.test.ts`, `README.md` | Gated `trust proxy` behind `TRUST_PROXY` (default `false`), replaced `incr`+`expire` with atomic Lua fixed-window TTL, updated `docker run` Compose network example, and added `X-Forwarded-For` / TTL tests. |
 | 2026-12-21 | Antigravity | First deploy documentation | `README.md` | Added live Render URL, `/docs` link, and demo admin test login. |
 | 2026-12-22 | Antigravity | Task 2: Orders, idempotency, and state machine | `migrations/002_orders_and_offers.sql`, `src/modules/orders/*`, `src/app.ts`, `docs/openapi.yaml`, `tests/unit/orders-state-machine.test.ts`, `tests/integration/orders.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `orders`/`offers` migration, canonical `request_hash` idempotency, locked state-machine transitions with capacity release and after-commit hook, OpenAPI docs, and 20-iteration race tests against real PostgreSQL. |
+| 2026-12-22 | Antigravity | Task 3: Payment webhook | `migrations/003_webhook_events.sql`, `src/config/env.ts`, `.env.example`, `src/app.ts`, `src/modules/payments/*`, `docs/openapi.yaml`, `tests/unit/payments.test.ts`, `tests/integration/payments.test.ts`, `tests/unit/env.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `webhook_events` migration, `PAYMENT_WEBHOOK_SECRET` env check, raw-body `POST /api/payments/webhook` before `express.json()`, strict `X-Signature` & ±300s timestamp verification, transactional idempotency (`422` rollback on wrong amount), and 20-iteration parallel event tests. |

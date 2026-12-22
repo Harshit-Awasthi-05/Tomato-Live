@@ -377,6 +377,42 @@ components:
         created_at:
           type: string
           format: date-time
+    PaymentWebhookRequest:
+      type: object
+      required:
+        - id
+        - type
+        - data
+      properties:
+        id:
+          type: string
+          minLength: 1
+          example: evt_123
+        type:
+          type: string
+          enum:
+            - payment.succeeded
+        data:
+          type: object
+          required:
+            - order_id
+            - amount
+          properties:
+            order_id:
+              type: string
+              format: uuid
+            amount:
+              type: integer
+              minimum: 1
+              example: 350
+    PaymentWebhookResponse:
+      type: object
+      required:
+        - received
+      properties:
+        received:
+          type: boolean
+          example: true
 paths:
   /api/auth/register:
     post:
@@ -688,6 +724,53 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
           description: Illegal status transition or unpaid order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/payments/webhook:
+    post:
+      summary: Process a signed payment.succeeded webhook
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema:
+            type: string
+          description: 't=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentWebhookRequest'
+      responses:
+        '200':
+          description: Webhook processed or already recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentWebhookResponse'
+        '400':
+          description: Missing, malformed, expired, or invalid signature or body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: Payload too large (>100kb)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Payment amount does not match order total
           content:
             application/json:
               schema:
