@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { signAccessToken } from '../../common/auth.js';
 import { pool as defaultPool } from '../../db/pg.js';
@@ -35,13 +36,17 @@ function wrapLng(lng: number): number {
   return wrapped === -180 && lng > 0 ? 180 : wrapped;
 }
 
+function cryptoRandomUnit(): number {
+  return randomBytes(4).readUInt32BE(0) / 0x100000000;
+}
+
 export function randomPointWithin1Km(near: {
   lat: number;
   lng: number;
 }): { lat: number; lng: number } {
   // sqrt(random) spreads points uniformly by area inside the 1 km circle.
-  const distanceMeters = MAX_JITTER_METERS * Math.sqrt(Math.random());
-  const angle = Math.random() * 2 * Math.PI;
+  const distanceMeters = MAX_JITTER_METERS * Math.sqrt(cryptoRandomUnit());
+  const angle = cryptoRandomUnit() * 2 * Math.PI;
   const dy = distanceMeters * Math.sin(angle);
   const dx = distanceMeters * Math.cos(angle);
 
