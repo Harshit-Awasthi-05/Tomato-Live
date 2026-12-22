@@ -111,7 +111,7 @@ flowchart LR
 | `offers` | order, rider, status (PENDING, ACCEPTED, EXPIRED, CANCELLED), `expires_at` |
 | `webhook_events` | processed event ids |
 
-Only the first four tables exist so far. Orders, offers and webhook events arrive with their tasks.
+All tables above exist. Migrations 001 to 003 create them.
 
 ### Trade-offs
 
@@ -207,7 +207,7 @@ All variables are validated with Zod at startup. The server will not start with 
 | `ADMIN_EMAIL` | Admin email used only by `npm run seed:admin` |
 | `ADMIN_PASSWORD` | Admin password used only by `npm run seed:admin` |
 
-Added with their tasks: `PAYMENT_WEBHOOK_SECRET` (the public test value is `whsec_aiopen_r2_test`), `LLM_API_KEY`, `LLM_MODEL`.
+Added with their tasks: `LLM_API_KEY`, `LLM_MODEL`.
 
 ## Test logins
 
@@ -282,3 +282,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Task 2: Orders, idempotency, and state machine | `migrations/002_orders_and_offers.sql`, `src/modules/orders/*`, `src/app.ts`, `docs/openapi.yaml`, `tests/unit/orders-state-machine.test.ts`, `tests/integration/orders.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `orders`/`offers` migration, canonical `request_hash` idempotency, locked state-machine transitions with capacity release and after-commit hook, OpenAPI docs, and 20-iteration race tests against real PostgreSQL. |
 | 2026-12-22 | Antigravity | Task 3: Payment webhook | `migrations/003_webhook_events.sql`, `src/config/env.ts`, `.env.example`, `src/app.ts`, `src/modules/payments/*`, `docs/openapi.yaml`, `tests/unit/payments.test.ts`, `tests/integration/payments.test.ts`, `tests/unit/env.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `webhook_events` migration, `PAYMENT_WEBHOOK_SECRET` env check, raw-body `POST /api/payments/webhook` before `express.json()`, strict `X-Signature` & ±300s timestamp verification, transactional idempotency (`422` rollback on wrong amount), and 20-iteration parallel event tests. |
 | 2026-12-22 | Antigravity | Task 4: Rider locations & offline detection | `src/modules/riders/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/riders-location.test.ts`, `README.md` | Added `POST /api/riders/:id/location` Redis pipeline (`GEOADD`/`ZADD`/`PUBLISH`), atomic Lua 60s offline cleanup every 10s (`unref` + shutdown stop), `GEOSEARCH` + `ZMSCORE` nearest-online query, last-position helper, and controllable-clock Redis integration tests. |
+| 2026-12-22 | Antigravity | Fix stale README notes | `README.md` | Updated Data model and Configuration notes to reflect migrations 001–003 and `PAYMENT_WEBHOOK_SECRET`. |
