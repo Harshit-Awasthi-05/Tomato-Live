@@ -6,11 +6,14 @@ import { loadOpenApiSpec } from './common/openapi.js';
 import { createAuthRouter, type AuthRouterDeps } from './modules/auth/auth.routes.js';
 import { createEvalRouter, type EvalRouterDeps } from './modules/eval/eval.routes.js';
 import { createOrdersRouter, type OrdersRouterDeps } from './modules/orders/orders.routes.js';
+import { createPaymentsRouter } from './modules/payments/payments.routes.js';
+import type { PaymentWebhookDeps } from './modules/payments/payments.service.js';
 
 export interface AppDeps {
   auth?: AuthRouterDeps;
   eval?: EvalRouterDeps;
   orders?: OrdersRouterDeps;
+  payments?: PaymentWebhookDeps;
   evalHooksEnabled?: boolean;
   trustProxy?: boolean;
   health?: HealthDeps;
@@ -26,6 +29,9 @@ export function createApp(deps: AppDeps = {}): Express {
   }
 
   
+  // Mount /api/payments/webhook before express.json() so it receives raw bytes for HMAC verification.
+  app.use('/api/payments', createPaymentsRouter(deps.payments));
+
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/health', createHealthRouter(deps.health));
