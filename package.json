@@ -13,6 +13,7 @@
     "seed:admin:prod": "node dist/db/seed-admin.js",
     "simulate": "tsx scripts/simulate.ts",
     "simulate:stress": "tsx scripts/simulate.ts --preset stress",
+    "check:integrity": "tsx scripts/check-integrity.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

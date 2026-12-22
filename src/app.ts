@@ -3,6 +3,7 @@ import swaggerUi from 'swagger-ui-express';
 import { errorHandler, notFoundHandler } from './common/errors.js';
 import { createHealthRouter, type HealthDeps } from './common/health.js';
 import { loadOpenApiSpec } from './common/openapi.js';
+import { requestLogger } from './common/request-logger.js';
 import { createAuthRouter, type AuthRouterDeps } from './modules/auth/auth.routes.js';
 import { createDispatchRouter } from './modules/dispatch/dispatch.routes.js';
 import type { DispatchDeps } from './modules/dispatch/dispatch.service.js';
@@ -43,7 +44,9 @@ export function createApp(deps: AppDeps = {}): Express {
     app.set('trust proxy', 1);
   }
 
-  
+  // Log every request (including dropped SSE streams) before webhook raw parser and express.json().
+  app.use(requestLogger);
+
   // Mount /api/payments/webhook before express.json() so it receives raw bytes for HMAC verification.
   app.use('/api/payments', createPaymentsRouter(deps.payments));
 

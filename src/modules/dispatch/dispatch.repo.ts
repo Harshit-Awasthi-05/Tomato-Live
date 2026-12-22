@@ -335,3 +335,19 @@ export async function findStuckReadyOrders(
     nextCursor,
   };
 }
+
+export async function findReadyOrdersWithoutRiderOver2m(
+  targetPool: Pool = defaultPool,
+): Promise<Array<{ id: string; age_seconds: number }>> {
+  const res = await targetPool.query<{ id: string; age_seconds: number }>(
+    `SELECT id, EXTRACT(EPOCH FROM (clock_timestamp() - ready_at))::int AS age_seconds
+     FROM orders
+     WHERE status = 'READY'
+       AND rider_id IS NULL
+       AND ready_at IS NOT NULL
+       AND ready_at < clock_timestamp() - interval '2 minutes'
+     ORDER BY ready_at ASC
+     LIMIT 200`,
+  );
+  return res.rows;
+}

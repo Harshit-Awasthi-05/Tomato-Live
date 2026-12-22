@@ -133,6 +133,20 @@ export async function startDispatchSystem(
   worker.on('error', (err) => {
     console.error('BullMQ worker error:', err.message);
   });
+  worker.on('failed', (job, err) => {
+    const data = job?.data as
+      | { orderId?: string; offerId?: string }
+      | undefined;
+    console.error(
+      JSON.stringify({
+        event: 'dispatch_job_failed',
+        job_name: job?.name ?? 'unknown',
+        ...(data?.orderId ? { order_id: data.orderId } : {}),
+        ...(data?.offerId ? { offer_id: data.offerId } : {}),
+        error: err.message,
+      }),
+    );
+  });
 
   let closed = false;
   const ensureSweeperScheduled = async (): Promise<void> => {

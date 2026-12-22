@@ -174,7 +174,19 @@ npm run typecheck
 npm run lint
 npm test                      # integration tests need the Docker database running
 npm run build
+npm run check:integrity       # read-only DB invariant check (capacity, active_load, accepted offers)
 ```
+
+Back up the `public` schema outside the repository (`pg_dump` version must match or exceed the server version) and test restoring into a separate database:
+
+```bash
+pg_dump "$DATABASE_URL" --schema=public -Fc -f ../tomato_live_backup.dump
+pg_restore -d "$RESTORE_TEST_DATABASE_URL" --clean --if-exists --no-owner --no-privileges ../tomato_live_backup.dump
+```
+
+If Redis restarts and loses data, the BullMQ sweeper automatically re-registers on startup and re-queues stuck `READY` orders; riders reconnect on their next location ping.
+
+Check free-tier usage in Render Dashboard (Web Service hours & Key Value memory/connections/`noeviction`), Supabase Dashboard (database size & active connections), and Google AI Studio (`aistudio.google.com/rate-limit`).
 
 Integration tests use a separate `tomato_live_test` database and refuse to run against any other name.
 
@@ -303,3 +315,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Log Gemini call durations, tool rounds, and fallback reasons | `src/modules/support/support.llm.ts`, `src/modules/support/support.service.ts`, `tests/integration/support.test.ts`, `README.md` | Added single-line `support_ask` log (`call_durations_ms`, `tool_rounds`, `used_template`, `fallback_reason`, `http_status`/`error_type` without secrets/text) and updated `SYSTEM_PROMPT` to batch tool calls in one turn. |
 | 2026-12-22 | Antigravity | Live deployment verification | `README.md` | Verified `https://tomato-live-m2ap.onrender.com` end-to-end (`/health`, `/docs/`, `/api/eval/actors`, location pings, order, signed/replayed/forged webhooks, SSE stream, dispatch offer/accept, `DELIVERED`, `/api/support/ask`) and removed untracked `test-support.ps1`. |
 | 2026-12-22 | Antigravity | Live 5-ping SSE tracking & persistence check | `README.md` | Verified 6 `location` events and 10 `eta` events (decreasing `1038s` → `315s`) on `https://tomato-live-m2ap.onrender.com` and created order `d814a730-c1fb-49fc-b052-8f2d4f335ba0` for post-redeploy persistence verification. |
+| 2026-12-22 | Antigravity | Monitoring, integrity check, and recovery docs | `src/common/request-logger.ts`, `src/app.ts`, `src/modules/dispatch/*`, `scripts/check-integrity.ts`, `package.json`, `tests/unit/request-logger.test.ts`, `tests/integration/monitoring.test.ts`, `README.md` | Added structured request logger (`res.on('close')`, route templates, noisy 2xx suppression), dispatch lifecycle & once-per-order 2m `READY` warning logs, read-only `check:integrity` script, local `pg_dump`/`pg_restore` test, and usage/recovery docs. |
