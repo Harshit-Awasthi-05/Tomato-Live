@@ -78,3 +78,32 @@ export async function clearLoginFailures(
 ): Promise<void> {
   await redisClient.del(loginPairKey(ip, email));
 }
+
+const SUPPORT_MAX_REQUESTS = 20;
+const SUPPORT_WINDOW_SECONDS = 15 * 60;
+
+export async function checkSupportRateLimit(
+  userId: string,
+  redisClient: Redis = defaultRedis,
+  maxRequests: number = SUPPORT_MAX_REQUESTS,
+): Promise<void> {
+  const key = `rl:support:user:${userId}`;
+  const countRaw = await redisClient.eval(
+    `local c = redis.call('INCR', KEYS[1])
+if c == 1 or redis.call('TTL', KEYS[1]) == -1 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return c`,
+    1,
+    key,
+    SUPPORT_WINDOW_SECONDS,
+  );
+  const count = Number(countRaw);
+  if (Number.isFinite(count) && count > maxRequests) {
+    throw new AppError(
+      429,
+      ERROR_CODES.RATE_LIMITED,
+      'Too many support requests, please try again later',
+    );
+  }
+}
