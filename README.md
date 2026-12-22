@@ -50,7 +50,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | Migrations | `users`, `customers`, `restaurants`, `riders` with a checksummed, re-runnable runner | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Done |
 | M2 | Order state machine, idempotent order creation | Done |
-| M3 | Rider locations in Redis GEO, 60 s offline detection | Not started |
+| M3 | Rider locations in Redis GEO, 60 s offline detection | Done |
 | M4 | Dispatch: offers, 30 s accept window, no double assignment | Not started |
 | M5 | Live tracking over SSE with ETA | Not started |
 | M6 | Payment webhook, signature check, idempotent | Done |
@@ -226,6 +226,7 @@ The brief does not define these, so they are project decisions:
 - `total` is calculated on the server from the items, as an integer.
 - Cancellation: a customer only while PLACED, a restaurant while PLACED or ACCEPTED, an admin in any state except DELIVERED and CANCELLED. A paid order that is cancelled becomes `REFUND_REQUIRED`.
 - Dispatch radius is 5 km. A rider not seen for 60 s is offline.
+- Location pings accept Redis GEO latitude in `[-85.05112878, 85.05112878]` and longitude in `[-180, 180]`. Eval riders start offline until their first ping.
 - A repeated webhook returns 200 and changes nothing. A replayed order request returns the original order with 201.
 - Webhook timestamps (`t` in `X-Signature`) are accepted within ±300 seconds of server time.
 - ETA is straight-line distance × 1.3 at 20 km/h, with 15 minutes of preparation time.
@@ -280,3 +281,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-21 | Antigravity | First deploy documentation | `README.md` | Added live Render URL, `/docs` link, and demo admin test login. |
 | 2026-12-22 | Antigravity | Task 2: Orders, idempotency, and state machine | `migrations/002_orders_and_offers.sql`, `src/modules/orders/*`, `src/app.ts`, `docs/openapi.yaml`, `tests/unit/orders-state-machine.test.ts`, `tests/integration/orders.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `orders`/`offers` migration, canonical `request_hash` idempotency, locked state-machine transitions with capacity release and after-commit hook, OpenAPI docs, and 20-iteration race tests against real PostgreSQL. |
 | 2026-12-22 | Antigravity | Task 3: Payment webhook | `migrations/003_webhook_events.sql`, `src/config/env.ts`, `.env.example`, `src/app.ts`, `src/modules/payments/*`, `docs/openapi.yaml`, `tests/unit/payments.test.ts`, `tests/integration/payments.test.ts`, `tests/unit/env.test.ts`, `tests/integration/migrate.test.ts`, `README.md` | Added `webhook_events` migration, `PAYMENT_WEBHOOK_SECRET` env check, raw-body `POST /api/payments/webhook` before `express.json()`, strict `X-Signature` & ±300s timestamp verification, transactional idempotency (`422` rollback on wrong amount), and 20-iteration parallel event tests. |
+| 2026-12-22 | Antigravity | Task 4: Rider locations & offline detection | `src/modules/riders/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/riders-location.test.ts`, `README.md` | Added `POST /api/riders/:id/location` Redis pipeline (`GEOADD`/`ZADD`/`PUBLISH`), atomic Lua 60s offline cleanup every 10s (`unref` + shutdown stop), `GEOSEARCH` + `ZMSCORE` nearest-online query, last-position helper, and controllable-clock Redis integration tests. |

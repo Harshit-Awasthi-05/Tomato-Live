@@ -413,6 +413,22 @@ components:
         received:
           type: boolean
           example: true
+    RiderLocationRequest:
+      type: object
+      required:
+        - lat
+        - lng
+      properties:
+        lat:
+          type: number
+          minimum: -85.05112878
+          maximum: 85.05112878
+          example: 12.9716
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          example: 77.5946
 paths:
   /api/auth/register:
     post:
@@ -771,6 +787,45 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           description: Payment amount does not match order total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/riders/{id}/location:
+    post:
+      summary: Ingest a rider location ping (rider only, own id)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiderLocationRequest'
+      responses:
+        '204':
+          description: Location recorded
+        '400':
+          description: Invalid rider UUID or out-of-range coordinates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Caller is not a rider or id does not match token
           content:
             application/json:
               schema:
