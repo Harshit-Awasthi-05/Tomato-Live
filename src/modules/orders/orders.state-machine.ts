@@ -176,7 +176,9 @@ function sortKeysRecursively(value: unknown): unknown {
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>;
     const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(record).sort()) {
+    for (const key of Object.keys(record).sort((a, b) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    )) {
       const prop = record[key];
       if (prop !== undefined) {
         sorted[key] = sortKeysRecursively(prop);

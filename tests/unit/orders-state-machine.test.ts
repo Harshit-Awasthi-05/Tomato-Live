@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { AppError, ERROR_CODES } from '../../src/common/errors.js';
 import {
@@ -84,5 +85,14 @@ describe('orders state machine (unit)', () => {
 
     expect(h1).toBe(h2);
     expect(h1).not.toBe(hReorderedItems);
+  });
+
+  it('sorts mixed-case and non-ASCII keys in deterministic code-unit order', () => {
+    // Code-unit order: 'A' (65) < 'Z' (90) < 'a' (97) < 'Ä' (196) < 'é' (233)
+    const canonicalJson = JSON.stringify({ A: 1, Z: 2, a: 3, Ä: 4, é: 5 });
+    const expectedHash = createHash('sha256').update(canonicalJson).digest('hex');
+
+    const actualHash = computeRequestHash({ é: 5, a: 3, Z: 2, Ä: 4, A: 1 });
+    expect(actualHash).toBe(expectedHash);
   });
 });
