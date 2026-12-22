@@ -60,7 +60,10 @@ beforeAll(async () => {
     commandTimeout: 2000,
   });
 
-  const app = createApp({ auth: { pool: testPool, redis: testRedis } });
+  const app = createApp({
+    auth: { pool: testPool, redis: testRedis },
+    trustProxy: false,
+  });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve());

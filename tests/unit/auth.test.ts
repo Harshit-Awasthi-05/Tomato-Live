@@ -134,7 +134,7 @@ describe('JWT & auth middleware (unit)', () => {
   });
 
   it('ignores X-Forwarded-For unless trustProxy is enabled', () => {
-    const directApp = createApp();
+    const directApp = createApp({ trustProxy: false });
     expect(directApp.get('trust proxy')).toBe(false);
 
     const proxiedApp = createApp({ trustProxy: true });

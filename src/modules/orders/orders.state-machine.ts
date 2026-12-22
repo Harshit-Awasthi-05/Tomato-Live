@@ -126,7 +126,11 @@ export function validateOrderTransition(
     throw new AppError(403, ERROR_CODES.FORBIDDEN, 'Access denied');
   }
 
-  if (!canRoleEverSetStatus(actor.role, targetStatus)) {
+  // PLACED is never a valid target state for an existing order and always maps to 409 (Check 4).
+  if (
+    targetStatus !== 'PLACED' &&
+    !canRoleEverSetStatus(actor.role, targetStatus)
+  ) {
     throw new AppError(
       403,
       ERROR_CODES.FORBIDDEN,
