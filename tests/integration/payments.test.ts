@@ -237,12 +237,12 @@ describe('POST /api/payments/webhook (integration)', () => {
         ).status,
       ).toBe(400);
 
-      // Old and future timestamps
+      // Old and future timestamps (use 305s so test execution time cannot cross the 300s boundary)
       expect(
         (
           await fetch(`${baseUrl}/api/payments/webhook`, {
             method: 'POST',
-            headers: { 'x-signature': signWebhook(rawBody, now - 301) },
+            headers: { 'x-signature': signWebhook(rawBody, now - 305) },
             body: rawBody,
           })
         ).status,
@@ -252,7 +252,7 @@ describe('POST /api/payments/webhook (integration)', () => {
         (
           await fetch(`${baseUrl}/api/payments/webhook`, {
             method: 'POST',
-            headers: { 'x-signature': signWebhook(rawBody, now + 301) },
+            headers: { 'x-signature': signWebhook(rawBody, now + 305) },
             body: rawBody,
           })
         ).status,

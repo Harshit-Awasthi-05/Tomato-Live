@@ -55,8 +55,8 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | M5 | Live tracking over SSE with ETA | Not started |
 | M6 | Payment webhook, signature check, idempotent | Done |
 | M7 | AI support with tool calls, delay classification for ops | Not started |
-| G1 | Integration tests for dispatch races | Not started |
-| G2 | Simulator: 200 orders, 100 moving riders | Not started |
+| G1 | Integration tests for dispatch races | Done |
+| G2 | Simulator: 200 orders, 100 moving riders | Done |
 | Bonus | Batching, surge-aware assignment | Not planned. Rate limiting only on login and support |
 
 This table is updated after every task.
@@ -179,6 +179,13 @@ Integration tests use a separate `tomato_live_test` database and refuse to run a
 
 For a production-style run: `npm run build`, `npm run migrate:prod`, then `npm start`.
 
+Run the local load simulator (with `EVAL_HOOKS_ENABLED=true` on the target server):
+
+```bash
+npm run simulate -- --url http://localhost:3000
+npm run simulate:stress -- --url http://localhost:3000   # 300 orders in 2 minutes
+```
+
 Or run with Docker against the Compose services (override `localhost` in `.env` with the Compose service names on the Compose network):
 
 ```bash
@@ -285,3 +292,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Fix stale README notes | `README.md` | Updated Data model and Configuration notes to reflect migrations 001–003 and `PAYMENT_WEBHOOK_SECRET`. |
 | 2026-12-22 | Antigravity | Error handler redaction & logging | `src/common/errors.ts`, `tests/unit/errors.test.ts`, `README.md` | Logged `name`, 200-char `message`, `stack`, `request_id`, `route`, and `status` with `postgres://`/`redis://` redaction; verified logs do not leak secrets. |
 | 2026-12-22 | Antigravity | Task 5: Dispatch queue, offers, and races | `package.json`, `package-lock.json`, `src/modules/dispatch/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/dispatch.test.ts`, `README.md` | Added BullMQ queue/worker (concurrency 10), 3s sweeper with Redis restart recovery, transactions A/B/C, `GET /api/riders/:id/offers` & `POST .../accept`, and 20x race tests with SQL invariant checks. |
+| 2026-12-22 | Antigravity | Task 6: Race tests, sweeper cursor, and simulator | `src/modules/dispatch/*`, `tests/integration/dispatch-races.test.ts`, `scripts/simulate.ts`, `tsconfig.scripts.json`, `package.json`, `README.md` | Added microsecond keyset cursor to `findStuckReadyOrders`, 5 missing 20x race tests + starvation test, and `scripts/simulate.ts` (verified 200-order normal and 300-order stress presets locally with 0 failures). |
