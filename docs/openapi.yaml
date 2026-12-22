@@ -429,6 +429,25 @@ components:
           minimum: -180
           maximum: 180
           example: 77.5946
+    RiderOffersResponse:
+      type: object
+      required:
+        - offers
+      properties:
+        offers:
+          type: array
+          items:
+            type: object
+            required:
+              - offer_id
+              - order_id
+            properties:
+              offer_id:
+                type: string
+                format: uuid
+              order_id:
+                type: string
+                format: uuid
 paths:
   /api/auth/register:
     post:
@@ -826,6 +845,98 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '403':
           description: Caller is not a rider or id does not match token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/riders/{id}/offers:
+    get:
+      summary: List pending unexpired offers for a rider (that rider only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pending unexpired offers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiderOffersResponse'
+        '400':
+          description: Invalid rider UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Caller is not a rider or id does not match token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      summary: Accept a pending dispatch offer (that rider only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: offerId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Offer accepted and order assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Invalid rider or offer UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Caller is not a rider or id does not match token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Offer missing or belongs to another rider
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: OFFER_EXPIRED, CAPACITY_FULL, or ORDER_UNAVAILABLE
           content:
             application/json:
               schema:

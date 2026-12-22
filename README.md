@@ -51,7 +51,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | M1 | Auth and roles (JWT), validation, one error format | Done |
 | M2 | Order state machine, idempotent order creation | Done |
 | M3 | Rider locations in Redis GEO, 60 s offline detection | Done |
-| M4 | Dispatch: offers, 30 s accept window, no double assignment | Not started |
+| M4 | Dispatch: offers, 30 s accept window, no double assignment | Done |
 | M5 | Live tracking over SSE with ETA | Not started |
 | M6 | Payment webhook, signature check, idempotent | Done |
 | M7 | AI support with tool calls, delay classification for ops | Not started |
@@ -284,3 +284,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Task 4: Rider locations & offline detection | `src/modules/riders/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/riders-location.test.ts`, `README.md` | Added `POST /api/riders/:id/location` Redis pipeline (`GEOADD`/`ZADD`/`PUBLISH`), atomic Lua 60s offline cleanup every 10s (`unref` + shutdown stop), `GEOSEARCH` + `ZMSCORE` nearest-online query, last-position helper, and controllable-clock Redis integration tests. |
 | 2026-12-22 | Antigravity | Fix stale README notes | `README.md` | Updated Data model and Configuration notes to reflect migrations 001–003 and `PAYMENT_WEBHOOK_SECRET`. |
 | 2026-12-22 | Antigravity | Error handler redaction & logging | `src/common/errors.ts`, `tests/unit/errors.test.ts`, `README.md` | Logged `name`, 200-char `message`, `stack`, `request_id`, `route`, and `status` with `postgres://`/`redis://` redaction; verified logs do not leak secrets. |
+| 2026-12-22 | Antigravity | Task 5: Dispatch queue, offers, and races | `package.json`, `package-lock.json`, `src/modules/dispatch/*`, `src/app.ts`, `src/server.ts`, `docs/openapi.yaml`, `tests/integration/dispatch.test.ts`, `README.md` | Added BullMQ queue/worker (concurrency 10), 3s sweeper with Redis restart recovery, transactions A/B/C, `GET /api/riders/:id/offers` & `POST .../accept`, and 20x race tests with SQL invariant checks. |
