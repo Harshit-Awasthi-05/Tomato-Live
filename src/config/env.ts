@@ -19,6 +19,18 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  LLM_API_KEY: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value && value.trim().length > 0 ? value.trim() : undefined,
+    ),
+  LLM_MODEL: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value && value.trim().length > 0 ? value.trim() : 'gemini-3.5-flash-lite',
+    ),
 });
 
 export type Env = z.infer<typeof envSchema>;

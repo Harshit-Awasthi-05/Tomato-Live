@@ -14,6 +14,18 @@ describe('parseEnv', () => {
     expect(parsed.PORT).toBe(3000);
     expect(parsed.EVAL_HOOKS_ENABLED).toBe(false);
     expect(parsed.TRUST_PROXY).toBe(false);
+    expect(parsed.LLM_API_KEY).toBeUndefined();
+    expect(parsed.LLM_MODEL).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('treats empty LLM_API_KEY and LLM_MODEL as unset/default', () => {
+    const parsed = parseEnv({
+      ...validBase,
+      LLM_API_KEY: '   ',
+      LLM_MODEL: '',
+    });
+    expect(parsed.LLM_API_KEY).toBeUndefined();
+    expect(parsed.LLM_MODEL).toBe('gemini-3.5-flash-lite');
   });
 
   it('accepts PORT=0 for ephemeral port assignment', () => {
