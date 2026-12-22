@@ -8,6 +8,9 @@ const envSchema = z.object({
   JWT_SECRET: z
     .string()
     .min(32, 'JWT_SECRET must be at least 32 characters'),
+  PAYMENT_WEBHOOK_SECRET: z
+    .string()
+    .min(1, 'PAYMENT_WEBHOOK_SECRET is required'),
   EVAL_HOOKS_ENABLED: z
     .enum(['true', 'false'])
     .default('false')

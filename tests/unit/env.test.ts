@@ -5,6 +5,7 @@ const validBase = {
   DATABASE_URL: 'postgres://postgres:postgres@localhost:5432/tomato_live',
   REDIS_URL: 'redis://localhost:6379',
   JWT_SECRET: 'a-very-long-random-secret-at-least-32-chars',
+  PAYMENT_WEBHOOK_SECRET: 'whsec_aiopen_r2_test',
 };
 
 describe('parseEnv', () => {
