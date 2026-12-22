@@ -104,7 +104,8 @@ export async function askSupport(
     has_rider: order.rider_id !== null,
   });
 
-  const apiKey = (deps.llmApiKey ?? process.env.LLM_API_KEY)?.trim();
+  const rawApiKey = 'llmApiKey' in deps ? deps.llmApiKey : process.env.LLM_API_KEY;
+  const apiKey = rawApiKey?.trim();
   const model =
     (deps.llmModel ?? process.env.LLM_MODEL)?.trim() || 'gemini-3.5-flash-lite';
 
