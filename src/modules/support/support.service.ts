@@ -111,6 +111,17 @@ export async function askSupport(
     (deps.llmModel ?? process.env.LLM_MODEL)?.trim() || 'gemini-3.5-flash-lite';
 
   if (!apiKey) {
+    console.info(
+      JSON.stringify({
+        event: 'support_ask',
+        order_id: order.id,
+        model,
+        tool_rounds: 0,
+        call_durations_ms: [],
+        used_template: true,
+        fallback_reason: 'missing_key',
+      }),
+    );
     return {
       answer: templateAnswer,
       order_id: order.id,
@@ -166,12 +177,38 @@ export async function askSupport(
     overallDeadlineMs: deps.overallDeadlineMs,
   });
 
-  const safeAnswer =
-    outcome.text &&
-    outcome.calledTools.size > 0 &&
-    !answerMentionsWrongStatus(outcome.text, order.status)
-      ? outcome.text
-      : templateAnswer;
+  let fallbackReason: string = 'none';
+  let usedTemplate = false;
+  if (!outcome.text) {
+    usedTemplate = true;
+    fallbackReason = outcome.failureReason ?? 'empty_text';
+  } else if (outcome.calledTools.size === 0) {
+    usedTemplate = true;
+    fallbackReason = 'no_tools_called';
+  } else if (answerMentionsWrongStatus(outcome.text, order.status)) {
+    usedTemplate = true;
+    fallbackReason = 'wrong_status_mentioned';
+  }
+
+  console.info(
+    JSON.stringify({
+      event: 'support_ask',
+      order_id: order.id,
+      model,
+      tool_rounds: outcome.toolRounds,
+      call_durations_ms: outcome.callDurationsMs,
+      used_template: usedTemplate,
+      fallback_reason: fallbackReason,
+      ...(outcome.httpStatus !== undefined
+        ? { http_status: outcome.httpStatus }
+        : {}),
+      ...(outcome.errorType !== undefined
+        ? { error_type: outcome.errorType }
+        : {}),
+    }),
+  );
+
+  const safeAnswer = usedTemplate ? templateAnswer : outcome.text!;
 
   return {
     answer: safeAnswer,

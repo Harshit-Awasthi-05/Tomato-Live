@@ -9,6 +9,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { signAccessToken } from '../../src/common/auth.js';
@@ -559,55 +560,81 @@ describe('POST /api/support/ask and GET /api/admin/delays (integration)', () => 
       paidAt: new Date(fakeNowMs - 9_000),
     });
 
-    // 429 -> 1 call only, no retry
-    let calls = 0;
-    mockCaller = async () => {
-      calls += 1;
-      return { status: 429 };
-    };
-    const res429 = await fetch(`${baseUrl}/api/support/ask`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${cust1Token}`,
-      },
-      body: JSON.stringify({ question: 'Status?' }),
-    });
-    expect(res429.status).toBe(200);
-    expect(calls).toBe(1);
+    // 429 -> 1 call only, no retry, logs status without key/question/answer
+    const logs: string[] = [];
+    const infoSpy = vi
+      .spyOn(console, 'info')
+      .mockImplementation((...args: unknown[]) => {
+        logs.push(args.map(String).join(' '));
+      });
+    try {
+      let calls = 0;
+      mockCaller = async () => {
+        calls += 1;
+        return { status: 429 };
+      };
+      const res429 = await fetch(`${baseUrl}/api/support/ask`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${cust1Token}`,
+        },
+        body: JSON.stringify({ question: 'Secret-question-status?' }),
+      });
+      expect(res429.status).toBe(200);
+      expect(calls).toBe(1);
 
-    // Timeout / thrown error -> 1 retry (2 calls), then template
-    calls = 0;
-    mockCaller = async () => {
-      calls += 1;
-      throw new Error('AbortError');
-    };
-    const resErr = await fetch(`${baseUrl}/api/support/ask`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${cust1Token}`,
-      },
-      body: JSON.stringify({ question: 'Status?' }),
-    });
-    expect(resErr.status).toBe(200);
-    expect(calls).toBe(2);
+      const supportLog = logs.find((line) => line.includes('support_ask'));
+      expect(supportLog).toBeDefined();
+      const parsedLog = JSON.parse(supportLog!) as Record<string, unknown>;
+      expect(parsedLog).toMatchObject({
+        event: 'support_ask',
+        order_id: orderId,
+        tool_rounds: 0,
+        used_template: true,
+        fallback_reason: 'rate_limited_429',
+        http_status: 429,
+      });
+      expect(Array.isArray(parsedLog.call_durations_ms)).toBe(true);
+      expect(supportLog).not.toContain('test-gemini-key');
+      expect(supportLog).not.toContain('Secret-question-status?');
+      expect(supportLog).not.toContain('Your order is currently PLACED');
 
-    // Missing LLM_API_KEY -> 0 calls, template returned
-    calls = 0;
-    mockApiKey = undefined;
-    const resNoKey = await fetch(`${baseUrl}/api/support/ask`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${cust1Token}`,
-      },
-      body: JSON.stringify({ question: 'Status?' }),
-    });
-    expect(resNoKey.status).toBe(200);
-    expect(calls).toBe(0);
-    const bodyNoKey = (await resNoKey.json()) as { answer: string };
-    expect(bodyNoKey.answer).toContain('Your order is currently PLACED');
+      // Timeout / thrown error -> 1 retry (2 calls), then template
+      calls = 0;
+      mockCaller = async () => {
+        calls += 1;
+        throw new Error('AbortError');
+      };
+      const resErr = await fetch(`${baseUrl}/api/support/ask`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${cust1Token}`,
+        },
+        body: JSON.stringify({ question: 'Status?' }),
+      });
+      expect(resErr.status).toBe(200);
+      expect(calls).toBe(2);
+
+      // Missing LLM_API_KEY -> 0 calls, template returned
+      calls = 0;
+      mockApiKey = undefined;
+      const resNoKey = await fetch(`${baseUrl}/api/support/ask`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${cust1Token}`,
+        },
+        body: JSON.stringify({ question: 'Status?' }),
+      });
+      expect(resNoKey.status).toBe(200);
+      expect(calls).toBe(0);
+      const bodyNoKey = (await resNoKey.json()) as { answer: string };
+      expect(bodyNoKey.answer).toContain('Your order is currently PLACED');
+    } finally {
+      infoSpy.mockRestore();
+    }
   });
 
   it('enforces ownership (403), missing orders (404), rate limit (429), and sends no PII to model', async () => {
