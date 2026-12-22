@@ -2,7 +2,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY tsconfig.json ./
 COPY src ./src
@@ -16,7 +16,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 COPY --chown=node:node package.json package-lock.json ./
-RUN npm ci --omit=dev && chown -R node:node /app/node_modules
+RUN npm ci --omit=dev --ignore-scripts && chown -R node:node /app/node_modules
 
 COPY --from=builder --chown=node:node /app/dist ./dist
 COPY --from=builder --chown=node:node /app/migrations ./migrations
