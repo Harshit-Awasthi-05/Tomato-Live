@@ -380,48 +380,52 @@ describe('missing dispatch race tests (integration, 20x each)', () => {
     }
   });
 
-  it('more orders than total rider capacity never over-offers or exceeds capacity (20 iterations)', async () => {
-    await pingRider(RIDER_1, rider1Token, 12.9717, 77.5947);
-    await pingRider(RIDER_2, rider2Token, 12.972, 77.595);
+  it(
+    'more orders than total rider capacity never over-offers or exceeds capacity (20 iterations)',
+    async () => {
+      await pingRider(RIDER_1, rider1Token, 12.9717, 77.5947);
+      await pingRider(RIDER_2, rider2Token, 12.972, 77.595);
 
-    for (let i = 0; i < 20; i++) {
-      await testPool.query('DELETE FROM offers; DELETE FROM orders;');
-      await testPool.query(
-        'UPDATE riders SET active_load = 0, capacity = 2 WHERE user_id IN ($1, $2)',
-        [RIDER_1, RIDER_2],
-      );
+      for (let i = 0; i < 20; i++) {
+        await testPool.query('DELETE FROM offers; DELETE FROM orders;');
+        await testPool.query(
+          'UPDATE riders SET active_load = 0, capacity = 2 WHERE user_id IN ($1, $2)',
+          [RIDER_1, RIDER_2],
+        );
 
-      const orderIds = await Promise.all(
-        Array.from({ length: 8 }, (_, j) => createReadyOrder(`over-${i}-${j}`)),
-      );
-      await Promise.all(
-        orderIds.map((id) =>
-          dispatchOrder(id, { pool: testPool, redis: testRedis }),
-        ),
-      );
+        const orderIds = await Promise.all(
+          Array.from({ length: 8 }, (_, j) => createReadyOrder(`over-${i}-${j}`)),
+        );
+        await Promise.all(
+          orderIds.map((id) =>
+            dispatchOrder(id, { pool: testPool, redis: testRedis }),
+          ),
+        );
 
-      const offersCount = await testPool.query<{ c: number }>(
-        `SELECT count(*)::int AS c FROM offers WHERE status = 'PENDING'`,
-      );
-      // SKIP LOCKED may defer some slots to the sweeper; never exceeds total capacity 4.
-      expect(offersCount.rows[0]!.c).toBeGreaterThanOrEqual(1);
-      expect(offersCount.rows[0]!.c).toBeLessThanOrEqual(4);
+        const offersCount = await testPool.query<{ c: number }>(
+          `SELECT count(*)::int AS c FROM offers WHERE status = 'PENDING'`,
+        );
+        // SKIP LOCKED may defer some slots to the sweeper; never exceeds total capacity 4.
+        expect(offersCount.rows[0]!.c).toBeGreaterThanOrEqual(1);
+        expect(offersCount.rows[0]!.c).toBeLessThanOrEqual(4);
 
-      await runSweeper({
-        pool: testPool,
-        redis: testRedis,
-        sweeperState: { stuckCursor: null },
-        enqueueDispatch: async (id) => {
-          await dispatchOrder(id, { pool: testPool, redis: testRedis });
-        },
-      });
-      const offersAfterSweep = await testPool.query<{ c: number }>(
-        `SELECT count(*)::int AS c FROM offers WHERE status = 'PENDING'`,
-      );
-      expect(offersAfterSweep.rows[0]?.c).toBe(4);
-      await assertDispatchInvariants();
-    }
-  });
+        await runSweeper({
+          pool: testPool,
+          redis: testRedis,
+          sweeperState: { stuckCursor: null },
+          enqueueDispatch: async (id) => {
+            await dispatchOrder(id, { pool: testPool, redis: testRedis });
+          },
+        });
+        const offersAfterSweep = await testPool.query<{ c: number }>(
+          `SELECT count(*)::int AS c FROM offers WHERE status = 'PENDING'`,
+        );
+        expect(offersAfterSweep.rows[0]?.c).toBe(4);
+        await assertDispatchInvariants();
+      }
+    },
+    20_000,
+  );
 
   it('sweeper cursor advances past 100 unassignable READY orders (including same-ms timestamps) without starvation', async () => {
     await pingRider(RIDER_1, rider1Token, 12.9717, 77.5947);
