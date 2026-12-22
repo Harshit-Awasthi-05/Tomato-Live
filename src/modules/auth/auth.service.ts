@@ -14,7 +14,7 @@ import { redis as defaultRedis } from '../../db/redis.js';
 import { createActorUser, findUserByEmail } from './auth.repo.js';
 
 const BCRYPT_ROUNDS = 10;
-// Generated once at startup when email does not exist to keep login timing uniform.
+// Generated once at startup; compared against when the email does not exist, to keep login timing uniform.
 const DUMMY_BCRYPT_HASH = bcrypt.hashSync(
   randomBytes(16).toString('hex'),
   BCRYPT_ROUNDS,

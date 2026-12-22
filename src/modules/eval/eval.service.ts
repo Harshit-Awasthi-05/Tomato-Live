@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { signAccessToken } from '../../common/auth.js';
 import { pool as defaultPool } from '../../db/pg.js';
