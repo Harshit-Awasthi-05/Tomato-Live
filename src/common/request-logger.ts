@@ -18,7 +18,28 @@ function resolveRouteTemplate(req: Request): string {
   if (!routeObj || routeObj.path === undefined) {
     return 'unmatched';
   }
-  const raw = `${req.baseUrl ?? ''}${String(routeObj.path)}`;
+  const routePath = String(routeObj.path);
+  let baseUrl = req.baseUrl ?? '';
+
+  // Express resets req.baseUrl to '' when an error bubbles out of a mounted router;
+  // recover only the static mount prefix without ever logging parameter values or query strings.
+  if (!baseUrl && typeof req.originalUrl === 'string') {
+    const cleanPath = req.originalUrl.split('?')[0] ?? '';
+    const originalSegments = cleanPath.split('/').filter(Boolean);
+    const routeSegments = routePath.split('/').filter(Boolean);
+    if (
+      routeSegments.length <= originalSegments.length &&
+      !routeSegments.some((s) => s.startsWith('*'))
+    ) {
+      const prefixSegments = originalSegments.slice(
+        0,
+        originalSegments.length - routeSegments.length,
+      );
+      baseUrl = prefixSegments.length > 0 ? `/${prefixSegments.join('/')}` : '';
+    }
+  }
+
+  const raw = `${baseUrl}${routePath}`;
   if (raw.length > 1 && raw.endsWith('/')) {
     return raw.slice(0, -1);
   }
