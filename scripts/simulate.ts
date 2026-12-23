@@ -173,6 +173,7 @@ async function main(): Promise<void> {
   const readyAtByOrder = new Map<string, number>();
   const firstOfferLatencyMs = new Map<string, number>();
   const acceptedByOrder = new Map<string, string>();
+  const createdOrderSet = new Set<string>();
   const deliveredOrders = new Set<string>();
   const riderActiveCount = new Map<string, number>();
   const handledOffers = new Set<string>();
@@ -311,7 +312,9 @@ async function main(): Promise<void> {
               },
             );
             if (delivRes.status === 200) {
-              deliveredOrders.add(offer.order_id);
+              if (createdOrderSet.has(offer.order_id)) {
+                deliveredOrders.add(offer.order_id);
+              }
             } else {
               failures.push(
                 `DELIVERED failed (${delivRes.status}) for ${offer.order_id}`,
@@ -371,6 +374,7 @@ async function main(): Promise<void> {
       }
       const order = (await createRes.json()) as { id: string; total: number };
       createdOrderIds.push(order.id);
+      createdOrderSet.add(order.id);
 
       // Replay ~5% of order requests
       if (rand() < 0.05) {
@@ -456,9 +460,11 @@ async function main(): Promise<void> {
   await Promise.all(orderPromises);
 
   // 3. Drain period
+  const countDeliveredInRun = () =>
+    createdOrderIds.filter((id) => deliveredOrders.has(id)).length;
   const drainDeadline = Date.now() + cfg.drainSec * 1000;
   while (
-    deliveredOrders.size < createdOrderIds.length &&
+    countDeliveredInRun() < createdOrderIds.length &&
     Date.now() < drainDeadline
   ) {
     await new Promise((r) => setTimeout(r, 1000));
@@ -474,8 +480,9 @@ async function main(): Promise<void> {
 
   const undelivered = createdOrderIds.filter((id) => !deliveredOrders.has(id));
   if (undelivered.length > 0) {
+    console.error('Undelivered order IDs:', undelivered);
     failures.push(
-      `${undelivered.length} orders still not DELIVERED after ${cfg.drainSec}s drain`,
+      `${undelivered.length} orders still not DELIVERED after ${cfg.drainSec}s drain: ${undelivered.join(', ')}`,
     );
   }
 
@@ -530,7 +537,7 @@ async function main(): Promise<void> {
 
   console.log('--- Simulation Report ---');
   console.log(`Seed: ${cfg.seed}`);
-  console.log(`Orders created: ${createdOrderIds.length}, delivered: ${deliveredOrders.size}`);
+  console.log(`Orders created: ${createdOrderIds.length}, delivered: ${countDeliveredInRun()}`);
   console.log(`Offers seen: ${offersSeen}, ignored/timeouts: ${ignoredTimeouts}, late accepts: ${lateAcceptsSent}`);
   console.log(`5xx errors: ${unexpected5xx}, total failures: ${failures.length}`);
   console.log(`READY -> first offer latency: p50=${p50}ms, p95=${p95}ms`);
