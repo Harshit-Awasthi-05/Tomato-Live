@@ -233,6 +233,9 @@ All variables are validated with Zod at startup. The server will not start with 
 
 [#test-logins](#test-logins)
 
+- Customer (demo): `demo-customer@tomatolive.example` / `DemoCust#2026!tl`
+- Restaurant (demo): `demo-restaurant@tomatolive.example` / `DemoRest#2026!tl`
+- Rider (demo): `demo-rider@tomatolive.example` / `DemoRider#2026!tl`
 - Admin (demo): `admin@tomatolive.example` / `***********`
 
 ## Assumptions
@@ -322,3 +325,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-23 | Antigravity | Final code review (`TASK_REVIEW.md`) | `src/common/request-logger.ts`, `tests/unit/request-logger.test.ts`, `README.md` | Preserved mounted router prefixes on 400/403/409/500 error logs without logging IDs or query strings; verified `npm test` (23/23, 122/122), 20x `dispatch-races.test.ts`, local `simulate` (200/200) & `simulate:stress` (300/300), and `check:integrity` (`ok: true`). |
 | 2026-12-23 | Antigravity | Documentation & clean-clone check | `README.md`, `ARCHITECTURE.md` | Verified `docs/openapi.yaml`, clean-clone setup against `tomato_live_clean` (`npm ci`, `migrate`, `typecheck`, `lint`, `build`, `test:unit`), live Gemini support answer, and logged live deploy smoke test results (marking Render Redis settings as not verified). |
 | 2026-12-23 | Antigravity | Encode simulator path IDs (`S7044`) | `scripts/simulate.ts`, `README.md` | Wrapped API response IDs in `encodeURIComponent()` in `scripts/simulate.ts` request paths and verified `typecheck`, `lint`, and local `simulate` (`200/200` delivered, `0` failures). |
+| 2026-12-23 | Antigravity | Add live demo test logins | `README.md` | Registered and verified `POST /api/auth/login` (`200`) for demo `customer`, `restaurant`, and `rider` accounts on `https://tomato-live-m2ap.onrender.com` and added them to `Test logins`. |
