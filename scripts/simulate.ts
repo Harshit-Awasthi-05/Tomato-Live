@@ -145,7 +145,7 @@ async function main(): Promise<void> {
       riderCoords.map(async (r) => {
         r.lat += (rand() - 0.5) * 0.001;
         r.lng += (rand() - 0.5) * 0.001;
-        await apiFetch(`/api/riders/${r.id}/location`, {
+        await apiFetch(`/api/riders/${encodeURIComponent(r.id)}/location`, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -184,9 +184,12 @@ async function main(): Promise<void> {
   const pollRiders = async () => {
     await Promise.all(
       actors.riders.map(async (rider) => {
-        const res = await apiFetch(`/api/riders/${rider.id}/offers`, {
-          headers: { authorization: `Bearer ${rider.token}` },
-        });
+        const res = await apiFetch(
+          `/api/riders/${encodeURIComponent(rider.id)}/offers`,
+          {
+            headers: { authorization: `Bearer ${rider.token}` },
+          },
+        );
         if (res.status !== 200) return;
         const data = (await res.json()) as {
           offers: Array<{ offer_id: string; order_id: string }>;
@@ -211,7 +214,7 @@ async function main(): Promise<void> {
               const t = setTimeout(() => {
                 lateAcceptsSent += 1;
                 void apiFetch(
-                  `/api/riders/${rider.id}/offers/${offer.offer_id}/accept`,
+                  `/api/riders/${encodeURIComponent(rider.id)}/offers/${encodeURIComponent(offer.offer_id)}/accept`,
                   {
                     method: 'POST',
                     headers: { authorization: `Bearer ${rider.token}` },
@@ -230,7 +233,7 @@ async function main(): Promise<void> {
           }
 
           const acceptRes = await apiFetch(
-            `/api/riders/${rider.id}/offers/${offer.offer_id}/accept`,
+            `/api/riders/${encodeURIComponent(rider.id)}/offers/${encodeURIComponent(offer.offer_id)}/accept`,
             {
               method: 'POST',
               headers: { authorization: `Bearer ${rider.token}` },
@@ -261,7 +264,7 @@ async function main(): Promise<void> {
           // Duplicate accept (~5%)
           if (rand() < 0.05) {
             const dupRes = await apiFetch(
-              `/api/riders/${rider.id}/offers/${offer.offer_id}/accept`,
+              `/api/riders/${encodeURIComponent(rider.id)}/offers/${encodeURIComponent(offer.offer_id)}/accept`,
               {
                 method: 'POST',
                 headers: { authorization: `Bearer ${rider.token}` },
@@ -277,7 +280,7 @@ async function main(): Promise<void> {
           const deliveryTask = (async () => {
             await new Promise((r) => setTimeout(r, 300));
             const pickRes = await apiFetch(
-              `/api/orders/${offer.order_id}/status`,
+              `/api/orders/${encodeURIComponent(offer.order_id)}/status`,
               {
                 method: 'POST',
                 headers: {
@@ -301,7 +304,7 @@ async function main(): Promise<void> {
               Math.max(0, (riderActiveCount.get(rider.id) ?? 1) - 1),
             );
             const delivRes = await apiFetch(
-              `/api/orders/${offer.order_id}/status`,
+              `/api/orders/${encodeURIComponent(offer.order_id)}/status`,
               {
                 method: 'POST',
                 headers: {
@@ -428,28 +431,34 @@ async function main(): Promise<void> {
       }
 
       // ACCEPTED -> READY
-      const accRes = await apiFetch(`/api/orders/${order.id}/status`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${rest.token}`,
+      const accRes = await apiFetch(
+        `/api/orders/${encodeURIComponent(order.id)}/status`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${rest.token}`,
+          },
+          body: JSON.stringify({ status: 'ACCEPTED' }),
         },
-        body: JSON.stringify({ status: 'ACCEPTED' }),
-      });
+      );
       if (accRes.status !== 200) {
         failures.push(`ACCEPTED failed (${accRes.status}) for ${order.id}`);
         return;
       }
 
       readyAtByOrder.set(order.id, Date.now());
-      const readyRes = await apiFetch(`/api/orders/${order.id}/status`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${rest.token}`,
+      const readyRes = await apiFetch(
+        `/api/orders/${encodeURIComponent(order.id)}/status`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${rest.token}`,
+          },
+          body: JSON.stringify({ status: 'READY' }),
         },
-        body: JSON.stringify({ status: 'READY' }),
-      });
+      );
       if (readyRes.status !== 200) {
         failures.push(`READY failed (${readyRes.status}) for ${order.id}`);
       }
