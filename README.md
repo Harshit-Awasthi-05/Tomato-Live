@@ -236,7 +236,7 @@ All variables are validated with Zod at startup. The server will not start with 
 - Customer (demo): `demo-customer@tomatolive.example` / `DemoCust#2026!tl`
 - Restaurant (demo): `demo-restaurant@tomatolive.example` / `DemoRest#2026!tl`
 - Rider (demo): `demo-rider@tomatolive.example` / `DemoRider#2026!tl`
-- Admin (demo): `admin@tomatolive.example` / `***********`
+- Admin (demo-only): `demo-admin@tomatolive.example` / `DemoAdmin#2026!tl`
 
 ## Assumptions
 
@@ -326,3 +326,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-23 | Antigravity | Documentation & clean-clone check | `README.md`, `ARCHITECTURE.md` | Verified `docs/openapi.yaml`, clean-clone setup against `tomato_live_clean` (`npm ci`, `migrate`, `typecheck`, `lint`, `build`, `test:unit`), live Gemini support answer, and logged live deploy smoke test results (marking Render Redis settings as not verified). |
 | 2026-12-23 | Antigravity | Encode simulator path IDs (`S7044`) | `scripts/simulate.ts`, `README.md` | Wrapped API response IDs in `encodeURIComponent()` in `scripts/simulate.ts` request paths and verified `typecheck`, `lint`, and local `simulate` (`200/200` delivered, `0` failures). |
 | 2026-12-23 | Antigravity | Add live demo test logins | `README.md` | Registered and verified `POST /api/auth/login` (`200`) for demo `customer`, `restaurant`, and `rider` accounts on `https://tomato-live-m2ap.onrender.com` and added them to `Test logins`. |
+| 2026-12-23 | Antigravity | Verify and document demo admin login | `README.md` | Verified `POST /api/auth/login` (`200`) and `GET /api/admin/delays` (`200`) for `demo-admin@tomatolive.example` on `https://tomato-live-m2ap.onrender.com` and updated `Test logins`. |
