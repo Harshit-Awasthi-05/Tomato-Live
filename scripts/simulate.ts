@@ -22,10 +22,17 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+const TARGET_URLS = {
+  local: 'http://localhost:3000',
+  live: 'https://tomato-live-m2ap.onrender.com',
+} as const;
+
+type TargetName = keyof typeof TARGET_URLS;
+
 function parseCliConfig(): CliConfig {
   const { values } = parseArgs({
     options: {
-      url: { type: 'string' },
+      target: { type: 'string' },
       riders: { type: 'string' },
       orders: { type: 'string' },
       duration: { type: 'string' },
@@ -35,12 +42,14 @@ function parseCliConfig(): CliConfig {
     },
   });
 
+  const target = (values.target ?? 'local') as string;
+  if (target !== 'local' && target !== 'live') {
+    throw new Error(`Invalid --target "${target}": must be "local" or "live"`);
+  }
+
   const isStress = values.preset === 'stress';
   return {
-    baseUrl: (values.url ?? process.env.SIM_BASE_URL ?? 'http://localhost:3000').replace(
-      /\/$/,
-      '',
-    ),
+    baseUrl: TARGET_URLS[target as TargetName],
     riders: Number(values.riders ?? '100'),
     orders: Number(values.orders ?? (isStress ? '300' : '200')),
     durationSec: Number(values.duration ?? (isStress ? '120' : '60')),

@@ -195,8 +195,8 @@ For a production-style run: `npm run build`, `npm run migrate:prod`, then `npm s
 Run the local load simulator (with `EVAL_HOOKS_ENABLED=true` on the target server):
 
 ```bash
-npm run simulate -- --url http://localhost:3000
-npm run simulate:stress -- --url http://localhost:3000   # 300 orders in 2 minutes
+npm run simulate -- --target local
+npm run simulate:stress -- --target local   # 300 orders in 2 minutes
 ```
 
 Or run with Docker against the Compose services (override `localhost` in `.env` with the Compose service names on the Compose network):
@@ -317,3 +317,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-22 | Antigravity | Live 5-ping SSE tracking & persistence check | `README.md` | Verified 6 `location` events and 10 `eta` events (decreasing `1038s` → `315s`) on `https://tomato-live-m2ap.onrender.com` and created order `d814a730-c1fb-49fc-b052-8f2d4f335ba0` for post-redeploy persistence verification. |
 | 2026-12-22 | Antigravity | Monitoring, integrity check, and recovery docs | `src/common/request-logger.ts`, `src/app.ts`, `src/modules/dispatch/*`, `scripts/check-integrity.ts`, `package.json`, `tests/unit/request-logger.test.ts`, `tests/integration/monitoring.test.ts`, `README.md` | Added structured request logger (`res.on('close')`, route templates, noisy 2xx suppression), dispatch lifecycle & once-per-order 2m `READY` warning logs, read-only `check:integrity` script, local `pg_dump`/`pg_restore` test, and usage/recovery docs. |
 | 2026-12-22 | Antigravity | SonarCloud security & reliability fixes | `src/modules/auth/auth.service.ts`, `src/modules/eval/eval.service.ts`, `src/modules/orders/orders.state-machine.ts`, `scripts/simulate.ts`, `Dockerfile`, `tests/integration/auth.test.ts`, `tests/unit/orders-state-machine.test.ts`, `README.md` | Generated `DUMMY_BCRYPT_HASH` at startup, switched eval jitter to `randomBytes`, added code-unit comparator to `sortKeysRecursively`, switched `mulberry32` to `>>> 0`, added `--ignore-scripts` in `Dockerfile`, and verified `typecheck`, `lint`, `build`, `npm test`, Docker `register`/`login`, and `mulberry32` sequence equivalence. |
+| 2026-12-23 | Antigravity | Fixed simulator target allowlist | `scripts/simulate.ts`, `README.md` | Replaced `--url` and `SIM_BASE_URL` with `--target local|live` (default `local`) mapped to fixed URLs and rejected other values. |
