@@ -57,7 +57,7 @@ PostgreSQL is the source of truth for orders, rider load and offers. Redis holds
 | M7 | AI support with tool calls, delay classification for ops | Done |
 | G1 | Integration tests for dispatch races | Done |
 | G2 | Simulator: 200 orders, 100 moving riders | Done |
-| Bonus | Batching, surge-aware assignment | Not planned. Rate limiting only on login and support |
+| Bonus | Rate limiting (`POST /api/auth/login`: 10 failed attempts per IP+email and 30 per IP per 15 min; `POST /api/support/ask`: 20 requests per customer per 15 min; reproduce `429 RATE_LIMITED` with 11 wrong-password `POST /api/auth/login` calls for one email); batching & surge-aware assignment | Rate limiting: Done. Batching & surge: Not built |
 
 This table is updated after every task.
 
@@ -329,3 +329,4 @@ AI tools were used for scaffolding, code and review. Every entry records what wa
 | 2026-12-23 | Antigravity | Verify and document demo admin login | `README.md` | Verified `POST /api/auth/login` (`200`) and `GET /api/admin/delays` (`200`) for `demo-admin@tomatolive.example` on `https://tomato-live-m2ap.onrender.com` and updated `Test logins`. |
 | 2026-12-23 | Antigravity | Live stress & final check | `README.md` | Ran `simulate:stress --target live` (`seed=1798042564441`, `300/300` delivered, `0` 5xx/failures, `p50=1508ms`, `p95=3791ms`), verified live `/health`, demo-customer order + signed/replayed webhook + Gemini support answer, noted user-confirmed Render `noeviction` and Supabase `check:integrity`, and kept Render memory/connection limits marked not verified. |
 | 2026-12-24 | Antigravity | Deduplicate transaction & test setup | `src/db/pg.ts`, `src/modules/*/*.repo.ts`, `tests/integration/dispatch-test-helper.ts`, `tests/integration/dispatch*.test.ts`, `README.md` | Moved identical `runInTransaction` to `src/db/pg.ts` and shared `dispatch` test setup to `tests/integration/dispatch-test-helper.ts`; verified `typecheck`, `lint`, `build`, `npm test` (23/23, 122/122), 20x `dispatch-races.test.ts`, and local `simulate:stress` (`300/300`). |
+| 2026-12-24 | Antigravity | Verify live rate limit & update README | `README.md` | Verified `429 RATE_LIMITED` on the 11th wrong-password `POST /api/auth/login` on live (`1`–`10` returned `401`) and documented rate-limiting endpoints, limits, and reproduction in `Feature status`. |
