@@ -1,6 +1,5 @@
-import http from 'node:http';
-import { Redis } from 'ioredis';
-import { Pool } from 'pg';
+import type { Redis } from 'ioredis';
+import type { Pool } from 'pg';
 import {
   afterAll,
   beforeAll,
@@ -9,10 +8,7 @@ import {
   expect,
   it,
 } from 'vitest';
-import { createApp } from '../../src/app.js';
 import { signAccessToken } from '../../src/common/auth.js';
-import { getEnv } from '../../src/config/env.js';
-import { runMigrations } from '../../src/db/migrate.js';
 import { startDispatchSystem } from '../../src/modules/dispatch/dispatch.queue.js';
 import {
   dispatchOrder,
@@ -20,194 +16,51 @@ import {
   orderChannel,
 } from '../../src/modules/dispatch/dispatch.service.js';
 import {
-  RIDERS_GEO_KEY,
-  RIDERS_LASTSEEN_KEY,
-} from '../../src/modules/riders/riders.repo.js';
+  assertDispatchInvariants as assertInvariants,
+  createReadyOrder as createReadyOrderHelper,
+  type DispatchTestEnv,
+  pingRider as pingRiderHelper,
+  resetDispatchTestState,
+  RIDER_1,
+  RIDER_2,
+  setupDispatchTestEnv,
+  teardownDispatchTestEnv,
+} from './dispatch-test-helper.js';
 
-const TEST_DB_NAME = 'tomato_live_test';
+const REST_ID = '20000000-0000-4000-8000-000000000001';
+const RESTAURANTS = [
+  { id: REST_ID, name: 'Rest 1', lat: 12.9716, lng: 77.5946 },
+];
 
-function buildDbUrl(baseUrl: string, dbName: string): string {
-  const url = new URL(baseUrl);
-  url.pathname = `/${dbName}`;
-  return url.toString();
-}
-
+let dispatchEnv: DispatchTestEnv;
 let testPool: Pool;
 let testRedis: Redis;
 let baseUrl = '';
-let closeServer: () => Promise<void>;
-
-const CUST_ID = '10000000-0000-4000-8000-000000000001';
-const REST_ID = '20000000-0000-4000-8000-000000000001';
-const RIDER_1 = '30000000-0000-4000-8000-000000000001';
-const RIDER_2 = '30000000-0000-4000-8000-000000000002';
-const ADMIN_ID = '40000000-0000-4000-8000-000000000001';
-
 let custToken = '';
 let restToken = '';
 let rider1Token = '';
 let rider2Token = '';
 let adminToken = '';
 
-async function assertDispatchInvariants(): Promise<void> {
-  const overCap = await testPool.query<{ c: number }>(
-    'SELECT count(*)::int AS c FROM riders WHERE active_load > capacity OR active_load < 0',
-  );
-  expect(overCap.rows[0]?.c).toBe(0);
-
-  const loadMismatch = await testPool.query<{ c: number }>(
-    `SELECT count(*)::int AS c FROM riders r
-     WHERE r.active_load <> (
-       SELECT count(*) FROM orders o
-       WHERE o.rider_id = r.user_id AND o.status IN ('READY', 'PICKED_UP')
-     )`,
-  );
-  expect(loadMismatch.rows[0]?.c).toBe(0);
-
-  const doubleAccepted = await testPool.query<{ c: number }>(
-    `SELECT count(*)::int AS c FROM (
-       SELECT order_id FROM offers
-       WHERE status = 'ACCEPTED'
-       GROUP BY order_id
-       HAVING count(*) > 1
-     ) t`,
-  );
-  expect(doubleAccepted.rows[0]?.c).toBe(0);
-}
-
-async function seedActors(): Promise<void> {
-  await testPool.query(
-    `INSERT INTO users (id, role, name) VALUES
-      ($1, 'customer', 'Cust 1'),
-      ($2, 'restaurant', 'Rest 1'),
-      ($3, 'rider', 'Rider 1'),
-      ($4, 'rider', 'Rider 2'),
-      ($5, 'admin', 'Admin')`,
-    [CUST_ID, REST_ID, RIDER_1, RIDER_2, ADMIN_ID],
-  );
-  await testPool.query(
-    'INSERT INTO customers (user_id, lat, lng) VALUES ($1, 12.97, 77.59)',
-    [CUST_ID],
-  );
-  await testPool.query(
-    'INSERT INTO restaurants (user_id, lat, lng) VALUES ($1, 12.9716, 77.5946)',
-    [REST_ID],
-  );
-  await testPool.query(
-    `INSERT INTO riders (user_id, capacity, active_load) VALUES
-      ($1, 2, 0),
-      ($2, 2, 0)`,
-    [RIDER_1, RIDER_2],
-  );
-}
-
-async function createReadyOrder(key: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/orders`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${custToken}`,
-      'idempotency-key': key,
-    },
-    body: JSON.stringify({
-      restaurant_id: REST_ID,
-      items: [{ name: 'Biryani', qty: 1, price: 250 }],
-    }),
-  });
-  expect(res.status).toBe(201);
-  const order = (await res.json()) as { id: string };
-  await testPool.query(
-    `UPDATE orders SET status = 'READY', payment_status = 'PAID' WHERE id = $1`,
-    [order.id],
-  );
-  return order.id;
-}
-
-async function pingRider(
-  riderId: string,
-  token: string,
-  lat: number,
-  lng: number,
-): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/riders/${riderId}/location`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ lat, lng }),
-  });
-  expect(res.status).toBe(204);
-}
+const assertDispatchInvariants = () => assertInvariants(testPool);
+const createReadyOrder = (key: string) =>
+  createReadyOrderHelper(baseUrl, testPool, custToken, key, REST_ID);
+const pingRider = (riderId: string, token: string, lat: number, lng: number) =>
+  pingRiderHelper(baseUrl, riderId, token, lat, lng);
 
 beforeAll(async () => {
-  const env = getEnv();
-  const adminPool = new Pool({
-    connectionString: buildDbUrl(env.DATABASE_URL, 'postgres'),
-    max: 2,
-    connectionTimeoutMillis: 2000,
-  });
-  try {
-    const exists = await adminPool.query(
-      'SELECT 1 FROM pg_database WHERE datname = $1',
-      [TEST_DB_NAME],
-    );
-    if (exists.rowCount === 0) {
-      await adminPool.query(`CREATE DATABASE ${TEST_DB_NAME}`);
-    }
-  } finally {
-    await adminPool.end();
-  }
-
-  testPool = new Pool({
-    connectionString: buildDbUrl(env.DATABASE_URL, TEST_DB_NAME),
-    max: 15,
-    connectionTimeoutMillis: 2000,
-  });
-  testRedis = new Redis(env.REDIS_URL, {
-    maxRetriesPerRequest: 1,
-    connectTimeout: 2000,
-    commandTimeout: 2000,
-  });
-
-  const app = createApp({
-    orders: { pool: testPool },
-    riders: { redis: testRedis },
-    dispatch: { pool: testPool, redis: testRedis },
-  });
-  const server = http.createServer(app);
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve());
-  });
-  const addr = server.address();
-  if (addr === null || typeof addr !== 'object') {
-    throw new Error('Expected address');
-  }
-  baseUrl = `http://127.0.0.1:${addr.port}`;
-  closeServer = () =>
-    new Promise<void>((resolve, reject) => {
-      server.closeAllConnections();
-      server.close((err) => (err ? reject(err) : resolve()));
-    });
-
-  custToken = signAccessToken({ id: CUST_ID, role: 'customer' });
+  dispatchEnv = await setupDispatchTestEnv();
+  ({ testPool, testRedis, baseUrl, custToken, rider1Token, rider2Token, adminToken } =
+    dispatchEnv);
   restToken = signAccessToken({ id: REST_ID, role: 'restaurant' });
-  rider1Token = signAccessToken({ id: RIDER_1, role: 'rider' });
-  rider2Token = signAccessToken({ id: RIDER_2, role: 'rider' });
-  adminToken = signAccessToken({ id: ADMIN_ID, role: 'admin' });
 });
 
 beforeEach(async () => {
-  await testPool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-  await runMigrations(testPool);
-  await seedActors();
-  await testRedis.del(RIDERS_GEO_KEY, RIDERS_LASTSEEN_KEY);
+  await resetDispatchTestState(dispatchEnv, RESTAURANTS);
 });
 
 afterAll(async () => {
-  await closeServer();
-  await testPool.end();
-  await testRedis.quit();
+  await teardownDispatchTestEnv(dispatchEnv);
 });
 
 describe('dispatch & offer races (integration)', () => {

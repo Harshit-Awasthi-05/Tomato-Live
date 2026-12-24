@@ -17,10 +17,11 @@ pool.on('error', (err) => {
   console.error('PostgreSQL pool error:', err.message);
 });
 
-export async function withTransaction<T>(
+export async function runInTransaction<T>(
+  targetPool: Pool,
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
-  const client = await pool.connect();
+  const client = await targetPool.connect();
   try {
     await client.query('BEGIN');
     const result = await fn(client);
@@ -32,6 +33,12 @@ export async function withTransaction<T>(
   } finally {
     client.release();
   }
+}
+
+export async function withTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  return runInTransaction(pool, fn);
 }
 
 export async function checkPgHealth(

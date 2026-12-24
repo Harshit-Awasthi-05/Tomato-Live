@@ -1,6 +1,6 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { UserRole } from '../../common/auth.js';
-import { pool as defaultPool } from '../../db/pg.js';
+import { pool as defaultPool, runInTransaction } from '../../db/pg.js';
 
 export interface UserRow {
   id: string;
@@ -19,24 +19,6 @@ export interface CreateActorUserParams {
   lat?: number | undefined;
   lng?: number | undefined;
   capacity?: number | undefined;
-}
-
-async function runInTransaction<T>(
-  targetPool: Pool,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await targetPool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
 }
 
 export async function findUserByEmail(
